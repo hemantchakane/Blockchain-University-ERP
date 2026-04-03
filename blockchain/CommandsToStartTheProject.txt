@@ -1,0 +1,17 @@
+npm install
+
+npx hardhat compile
+
+IN FIRST TERMINAL(inside blockchain folder)
+
+1. npx hardhat test   
+
+
+
+IN SECOND TERMINAL(inside blockchain folder)
+
+npx hardhat run scripts/deploy.js --network localhost
+
+Setting up Roles
+npx hardhat run scripts/setupRoles.js --network localhost
+

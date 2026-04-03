@@ -1,38 +1,42 @@
-const { ethers } = require("hardhat");
+const hre = require("hardhat");
+const fs = require("fs");
+const path = require("path");
 
 async function main() {
-  console.log("🚀 Deploying University ERP System...");
 
-  // Get the deployer account
-  const [deployer] = await ethers.getSigners();
-  console.log("Deploying contracts with account:", deployer.address);
+    console.log("🚀 Deploying University ERP System...");
 
-  // Get account balance (Ethers v5 syntax)
-  const balance = await ethers.provider.getBalance(deployer.address);
-  console.log("Account balance:", ethers.utils.formatEther(balance), "ETH");
+    const [deployer] = await hre.ethers.getSigners();
 
-  // Deploy contract
-  const UniversityERP = await ethers.getContractFactory("UniversityERP");
-  const universityERP = await UniversityERP.deploy();
-  await universityERP.deployed();
+    console.log("Deploying with account:", deployer.address);
 
-  console.log("✅ UniversityERP deployed to:", universityERP.address);
-  console.log("Deployer set as initial ADMIN");
+    const UniversityERP = await hre.ethers.getContractFactory("UniversityERP");
 
-  // Verify deployer role
-  const deployerRole = await universityERP.getRole(deployer.address);
-  console.log("Deployer role:", deployerRole);
+    const universityERP = await UniversityERP.deploy();
 
-  console.log("\n🎉 Deployment completed successfully!");
-  return universityERP.address;
+    await universityERP.deployed();
+
+    const address = universityERP.address;
+
+    console.log("✅ UniversityERP deployed to:", address);
+
+    // Save to deployed.json
+    const deployedPath = path.join(__dirname, "../deployed.json");
+
+    const data = {
+        network: "localhost",
+        UniversityERP: {
+            address: address
+        }
+    };
+
+    fs.writeFileSync(deployedPath, JSON.stringify(data, null, 2));
+
+    console.log("📄 Contract address saved to deployed.json");
+
 }
 
-main()
-  .then((address) => {
-    console.log("Contract address:", address);
-    process.exit(0);
-  })
-  .catch((error) => {
+main().catch((error) => {
     console.error("❌ Deployment failed:", error);
-    process.exit(1);
-  });
+    process.exitCode = 1;
+});

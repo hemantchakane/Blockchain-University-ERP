@@ -1,58 +1,52 @@
-const { ethers } = require("hardhat");
+const hre = require("hardhat");
+const fs = require("fs");
+const path = require("path");
 
 async function main() {
-  console.log("🔧 Setting up roles for University ERP System...");
 
-  const CONTRACT_ADDRESS = "0xa404817D56d9299a604E1edDC666E6272674E68D"; // Replace with your deployed contract address
+    console.log("⚙️ Setting up roles...");
 
-  const universityERP = await ethers.getContractAt("UniversityERP", CONTRACT_ADDRESS);
-  const accounts = await ethers.getSigners();
-  const admin = accounts[0];
+    // Load deployed.json
+    const deployedPath = path.join(__dirname, "../deployed.json");
+    const deployed = JSON.parse(fs.readFileSync(deployedPath, "utf8"));
 
-  console.log("Setting up roles with admin:", admin.address);
-  console.log("Available accounts:", accounts.length);
+    const contractAddress = deployed.UniversityERP.address;
 
-  // Add professors
-  const professors = accounts.slice(1, 3); // accounts[1] & accounts[2]
+    console.log("Using contract:", contractAddress);
 
-  for (let i = 0; i < professors.length; i++) {
-    const professor = professors[i];
-    try {
-      console.log(`Adding professor ${i + 1}: ${professor.address}`);
-      const tx = await universityERP.connect(admin).addProfessor(professor.address);
-      await tx.wait(); // ensure mined
+    const [admin, professor, student, student2] = await hre.ethers.getSigners();
 
-      const role = await universityERP.getRole(professor.address);
-      console.log(`✅ Professor ${i + 1} added successfully. Role: ${role}`);
-    } catch (error) {
-      console.log(`❌ Failed to add professor ${i + 1}:`, error.message);
-    }
-  }
-
-  // Register a sample student
-  try {
-    console.log("\nRegistering a sample student...");
-    const student = accounts[3];
-    const tx = await universityERP.connect(admin).registerStudent(
-      "John Doe",
-      "john.doe@university.edu",
-      student.address
+    const universityERP = await hre.ethers.getContractAt(
+        "UniversityERP",
+        contractAddress
     );
-    await tx.wait();
 
-    const studentRole = await universityERP.getRole(student.address);
-    console.log(`✅ Sample student registered: ${student.address}`);
-    console.log(`Student role: ${studentRole}`);
-  } catch (error) {
-    console.log("❌ Failed to register student:", error.message);
-  }
+    const PROFESSOR_ROLE = await universityERP.PROFESSOR_ROLE();
 
-  console.log("\n🎉 Role setup completed!");
+    console.log("Assigning professor role...");
+
+    await universityERP.grantRole(PROFESSOR_ROLE, professor.address);
+
+    console.log("Registering students...");
+
+    await universityERP.registerStudent(
+        student.address,
+        "John Doe",
+        "john@university.edu",
+        hre.ethers.utils.parseEther("10")
+    );
+
+    await universityERP.registerStudent(
+        student2.address,
+        "Jane Doe",
+        "jane@university.edu",
+        hre.ethers.utils.parseEther("12")
+    );
+
+    console.log("✅ Setup complete");
 }
 
-main()
-  .then(() => process.exit(0))
-  .catch((error) => {
-    console.error("❌ Script failed:", error);
-    process.exit(1);
-  });
+main().catch((error) => {
+    console.error("❌ Setup failed:", error);
+    process.exitCode = 1;
+});

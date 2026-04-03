@@ -1,281 +1,163 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
-const { BigNumber } = ethers;
 
 describe("UniversityERP", function () {
   let universityERP;
   let admin, professor, student, other;
-  let studentId;
 
   beforeEach(async function () {
     [admin, professor, student, other] = await ethers.getSigners();
 
     const UniversityERP = await ethers.getContractFactory("UniversityERP");
     universityERP = await UniversityERP.deploy();
+    await universityERP.deployed();
 
-    // Add professor role
-    await universityERP.addProfessor(professor.address);
+    const PROFESSOR_ROLE = await universityERP.PROFESSOR_ROLE();
+    await universityERP.grantRole(PROFESSOR_ROLE, professor.address);
   });
+
+  // -----------------------------
+  // Role Management
+  // -----------------------------
 
   describe("Role Management", function () {
     it("Should set deployer as admin", async function () {
-      expect(await universityERP.getRole(admin.address)).to.equal("ADMIN");
+      const ADMIN_ROLE = await universityERP.ADMIN_ROLE();
+      expect(await universityERP.hasRole(ADMIN_ROLE, admin.address)).to.equal(
+        true,
+      );
     });
 
     it("Should add professor correctly", async function () {
-      expect(await universityERP.getRole(professor.address)).to.equal("PROFESSOR");
-    });
+      const PROFESSOR_ROLE = await universityERP.PROFESSOR_ROLE();
 
-    it("Should prevent non-admin from adding professors", async function () {
-      await expect(
-        universityERP.connect(other).addProfessor(other.address)
-      ).to.be.revertedWith("AccessControl: caller is not admin");
+      expect(
+        await universityERP.hasRole(PROFESSOR_ROLE, professor.address),
+      ).to.equal(true);
     });
   });
+
+  // -----------------------------
+  // Student Registration
+  // -----------------------------
 
   describe("Student Registration", function () {
-    it("Should register a new student", async function () {
-      const tx = await universityERP.registerStudent(
-        "John Doe",
-        "john.doe@university.edu",
-        student.address
-      );
-      await tx.wait();
-
-      studentId = 1;
-      const studentInfo = await universityERP.students(studentId);
-
-      expect(studentInfo.id).to.equal(studentId);
-      expect(studentInfo.name).to.equal("John Doe");
-      expect(await universityERP.getRole(student.address)).to.equal("STUDENT");
-      expect(studentInfo.isActive).to.be.true;
-    });
-
-    it("Should prevent duplicate student registration", async function () {
+    it("Should register student", async function () {
       await universityERP.registerStudent(
+        student.address,
         "John Doe",
-        "john.doe@university.edu",
-        student.address
+        "john@uni.com",
+        ethers.utils.parseEther("10"),
       );
 
-      await expect(
-        universityERP.registerStudent(
-          "Jane Doe",
-          "jane.doe@university.edu",
-          student.address
-        )
-      ).to.be.revertedWith("Student already registered with this wallet");
+      const studentData = await universityERP.getStudent(student.address);
+
+      expect(studentData.name).to.equal("John Doe");
     });
   });
+
+  // -----------------------------
+  // Grade Management
+  // -----------------------------
 
   describe("Grade Management", function () {
     beforeEach(async function () {
       await universityERP.registerStudent(
+        student.address,
         "John Doe",
-        "john.doe@university.edu",
-        student.address
+        "john@uni.com",
+        ethers.utils.parseEther("10"),
       );
-      studentId = 1;
     });
 
-    it("Should allow professor to submit grades", async function () {
-      await universityERP.connect(professor).submitGrade(
-        studentId,
-        1,
-        1,
-        "Mathematics",
-        "A"
-      );
+    it("Professor should submit grade", async function () {
+      await universityERP
+        .connect(professor)
+        .submitGrade(student.address, "Math", "A");
 
-      const grades = await universityERP.connect(student).getMyGrades();
+      const grades = await universityERP.getGrades(student.address);
+
       expect(grades.length).to.equal(1);
-      expect(grades[0].subject).to.equal("Mathematics");
       expect(grades[0].grade).to.equal("A");
     });
 
-    it("Should prevent non-professor from submitting grades", async function () {
+    it("Non professor should not submit grade", async function () {
       await expect(
-        universityERP.connect(other).submitGrade(studentId, 1, 1, "Math", "A")
-      ).to.be.revertedWith("AccessControl: caller is not professor");
-    });
-
-    it("Should get grades by semester", async function () {
-      await universityERP.connect(professor).submitGrade(studentId, 1, 1, "Math", "A");
-      await universityERP.connect(professor).submitGrade(studentId, 1, 1, "Physics", "B");
-      await universityERP.connect(professor).submitGrade(studentId, 1, 2, "Chemistry", "A");
-
-      const semesterGrades = await universityERP.getGradesBySemester(studentId, 1, 1);
-      expect(semesterGrades.length).to.equal(2);
+        universityERP.connect(other).submitGrade(student.address, "Math", "A"),
+      ).to.be.reverted;
     });
   });
 
-  describe("Fee Management", function () {
+  // -----------------------------
+  // Fee Payment
+  // -----------------------------
+
+  describe("Fee Payment", function () {
     beforeEach(async function () {
       await universityERP.registerStudent(
+        student.address,
         "John Doe",
-        "john.doe@university.edu",
-        student.address
+        "john@uni.com",
+        ethers.utils.parseEther("10"),
       );
-      studentId = 1;
     });
 
-    it("Should update fee status correctly", async function () {
-      const financialRecordBefore = await universityERP.financialRecords(studentId);
-      const totalFees = financialRecordBefore.totalFees; // BigNumber
+    it("Student should pay fees", async function () {
+      await universityERP.connect(student).payFees({
+        value: ethers.utils.parseEther("1"),
+      });
 
-      console.log("Total fees:", totalFees.toString());
+      const studentData = await universityERP.getStudent(student.address);
 
-      // ✅ Use BigNumber math
-      const halfFees = totalFees.div(BigNumber.from(2));
-      await universityERP.updateFeeStatus(studentId, halfFees);
-
-      const financialRecord = await universityERP.financialRecords(studentId);
-      expect(financialRecord.paidAmount).to.equal(halfFees);
-      expect(financialRecord.fullyPaid).to.be.false;
-
-      const remainingFees = totalFees.sub(halfFees);
-      await universityERP.updateFeeStatus(studentId, remainingFees);
-
-      const updatedRecord = await universityERP.financialRecords(studentId);
-      expect(updatedRecord.fullyPaid).to.be.true;
-    });
-
-    it("Should allow students to view their financial status", async function () {
-      const smallAmount = ethers.utils.parseEther("0.3"); // 0.3 ETH
-      await universityERP.updateFeeStatus(studentId, smallAmount);
-
-      const myFinancialStatus = await universityERP.connect(student).getMyFinancialStatus();
-      expect(myFinancialStatus.paidAmount).to.equal(smallAmount);
+      expect(studentData.paidFees).to.equal(ethers.utils.parseEther("1"));
     });
   });
 
-  describe("Certificate Management", function () {
+  // -----------------------------
+  // Certificate
+  // -----------------------------
+
+  describe("Certificate", function () {
     beforeEach(async function () {
       await universityERP.registerStudent(
+        student.address,
         "John Doe",
-        "john.doe@university.edu",
-        student.address
+        "john@uni.com",
+        ethers.utils.parseEther("10"),
       );
-      studentId = 1;
-
-      const financialRecord = await universityERP.financialRecords(studentId);
-      const totalFees = financialRecord.totalFees;
-      await universityERP.updateFeeStatus(studentId, totalFees);
     });
 
-    it("Should issue certificate when requirements are met", async function () {
-      await universityERP.issueCertificate(studentId, "Bachelor of Science");
+    it("Admin should issue certificate", async function () {
+      // Pay fees first
+      await universityERP.connect(student).payFees({
+        value: ethers.utils.parseEther("10"),
+      });
 
-      const certificate = await universityERP.certificates(studentId);
-      expect(certificate.issued).to.be.true;
-      expect(certificate.degree).to.equal("Bachelor of Science");
+      await universityERP.issueCertificate(student.address, "B.Tech");
 
-      const studentInfo = await universityERP.students(studentId);
-      expect(studentInfo.isGraduated).to.be.true;
-    });
+      const certificates = await universityERP.getCertificates(student.address);
 
-    it("Should prevent certificate issuance if fees not paid", async function () {
-      await universityERP.registerStudent(
-        "Jane Doe",
-        "jane.doe@university.edu",
-        other.address
-      );
-      const newStudentId = 2;
-
-      await expect(
-        universityERP.issueCertificate(newStudentId, "Bachelor of Science")
-      ).to.be.revertedWith("Fees not fully paid");
-    });
-
-    it("Should verify certificate publicly", async function () {
-      await universityERP.issueCertificate(studentId, "Bachelor of Science");
-
-      const [isValid, certificate] = await universityERP.verifyCertificate(studentId);
-      expect(isValid).to.be.true;
-      expect(certificate.degree).to.equal("Bachelor of Science");
+      expect(certificates.length).to.equal(1);
+      expect(certificates[0].degree).to.equal("B.Tech");
     });
   });
+
+  // -----------------------------
+  // Access Control
+  // -----------------------------
 
   describe("Access Control", function () {
-    beforeEach(async function () {
-      await universityERP.registerStudent(
-        "John Doe",
-        "john.doe@university.edu",
-        student.address
-      );
-      studentId = 1;
-    });
-
-    it("Should allow students to view only their own grades", async function () {
-      await universityERP.connect(professor).submitGrade(studentId, 1, 1, "Math", "A");
-
-      const grades = await universityERP.connect(student).getMyGrades();
-      expect(grades.length).to.equal(1);
-
+    it("Non admin cannot register student", async function () {
       await expect(
-        universityERP.connect(other).getMyGrades()
-      ).to.be.revertedWith("AccessControl: caller is not student");
-    });
-
-    it("Should allow professors to view any student's grades", async function () {
-      await universityERP.connect(professor).submitGrade(studentId, 1, 1, "Math", "A");
-
-      const grades = await universityERP.connect(professor).getStudentGrades(studentId);
-      expect(grades.length).to.equal(1);
-    });
-  });
-
-  describe("Edge Cases", function () {
-    it("Should handle multiple students correctly", async function () {
-      await universityERP.registerStudent("Student1", "s1@uni.edu", student.address);
-      await universityERP.registerStudent("Student2", "s2@uni.edu", other.address);
-
-      const student1Info = await universityERP.students(1);
-      const student2Info = await universityERP.students(2);
-
-      expect(student1Info.name).to.equal("Student1");
-      expect(student2Info.name).to.equal("Student2");
-    });
-
-    it("Should not allow invalid year/semester in grade submission", async function () {
-      await universityERP.registerStudent("Test", "test@uni.edu", student.address);
-      studentId = 1;
-
-      await expect(
-        universityERP.connect(professor).submitGrade(studentId, 5, 1, "Math", "A")
-      ).to.be.revertedWith("Year must be between 1-4");
-
-      await expect(
-        universityERP.connect(professor).submitGrade(studentId, 1, 3, "Math", "A")
-      ).to.be.revertedWith("Semester must be 1 or 2");
-    });
-
-    it("Should not allow accessing non-existent student data", async function () {
-      const nonExistentStudent = await universityERP.students(999);
-      expect(nonExistentStudent.id).to.equal(0);
-    });
-  });
-
-  describe("Financial Records", function () {
-    beforeEach(async function () {
-      await universityERP.registerStudent(
-        "John Doe",
-        "john.doe@university.edu",
-        student.address
-      );
-      studentId = 1;
-    });
-
-    it("Should have initial financial record", async function () {
-      const financialRecord = await universityERP.financialRecords(studentId);
-      expect(financialRecord.totalFees).to.be.gt(0);
-      expect(financialRecord.paidAmount).to.equal(0);
-      expect(financialRecord.fullyPaid).to.be.false;
-    });
-
-    it("Should show exact total fees amount", async function () {
-      const financialRecord = await universityERP.financialRecords(studentId);
-      console.log("Total fees:", financialRecord.totalFees.toString());
+        universityERP
+          .connect(other)
+          .registerStudent(
+            student.address,
+            "John",
+            "john@uni.com",
+            ethers.utils.parseEther("10"),
+          ),
+      ).to.be.reverted;
     });
   });
 });

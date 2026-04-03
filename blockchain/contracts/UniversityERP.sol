@@ -1,316 +1,273 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
 import "./AccessControl.sol";
 
-/**
- * @title UniversityERP
- * @dev Complete University ERP system with student management, grades, fees, and certificates
- */
 contract UniversityERP is AccessControl {
-    // Student counter
-    uint256 private studentCounter;
-    
-    // Data structures
+
+    // -------------------------
+    // Structs
+    // -------------------------
+
     struct Student {
-        uint256 id;
         string name;
         string email;
-        address walletAddress;
-        uint256 admissionDate;
-        bool isActive;
-        bool isGraduated;
+        uint256 totalFees;
+        uint256 paidFees;
+        bool exists;
+        bool graduated;
     }
 
     struct Grade {
-        uint256 year;        // 1-4
-        uint256 semester;    // 1-2
         string subject;
-        string grade;        // "A", "B", "C", etc.
-        address professorAddress;
+        string grade;
         uint256 timestamp;
     }
 
-    struct FinancialRecord {
-        uint256 studentId;
-        uint256 totalFees;
-        uint256 paidAmount;
-        bool fullyPaid;
-        uint256 dueDate;
-    }
-
     struct Certificate {
-        uint256 studentId;
         string degree;
-        uint256 graduationDate;
-        bool issued;
-        string certificateHash; // IPFS hash or similar for verification
+        string certificateHash;
+        uint256 issuedDate;
     }
 
-    // Mappings
-    mapping(uint256 => Student) public students;
-    mapping(uint256 => Grade[]) private studentGrades;
-    mapping(uint256 => FinancialRecord) public financialRecords;
-    mapping(uint256 => Certificate) public certificates;
-    mapping(address => bool) public professors;
-    mapping(address => uint256) public studentByWallet;
+    // -------------------------
+    // Storage
+    // -------------------------
 
+    mapping(address => Student) private students;
+    mapping(address => Grade[]) private studentGrades;
+    mapping(address => Certificate[]) private certificates;
+
+    mapping(address => mapping(string => bool)) gradeSubmitted;
+
+    // -------------------------
     // Events
-    event StudentRegistered(uint256 indexed studentId, string name, address walletAddress);
-    event GradeSubmitted(uint256 indexed studentId, address professor, string subject, string grade);
-    event FeeUpdated(uint256 indexed studentId, uint256 paidAmount, bool fullyPaid);
-    event CertificateIssued(uint256 indexed studentId, string degree, uint256 graduationDate);
-    event ProfessorAdded(address professor);
+    // -------------------------
 
-    /**
-     * @dev Admin: Register a new student
-     */
+    event StudentRegistered(address student, string name);
+    event GradeSubmitted(address student, string subject, string grade);
+    event FeesPaid(address student, uint256 amount);
+    event CertificateIssued(address student, string degree);
+
+    // -------------------------
+    // Modifiers
+    // -------------------------
+
+    modifier studentExists(address student) {
+        require(students[student].exists, "Student not found");
+        _;
+    }
+
+    // -------------------------
+    // Register Student
+    // -------------------------
+
     function registerStudent(
-        string memory _name,
-        string memory _email,
-        address _walletAddress
-    ) external onlyAdmin returns (uint256) {
-        require(_walletAddress != address(0), "Invalid wallet address");
-        require(studentByWallet[_walletAddress] == 0, "Student already registered with this wallet");
+        address student,
+        string memory name,
+        string memory email,
+        uint256 totalFees
+    ) public onlyRole(ADMIN_ROLE) {
 
-        studentCounter++;
-        uint256 studentId = studentCounter;
+        require(!students[student].exists, "Student already exists");
 
-        students[studentId] = Student({
-            id: studentId,
-            name: _name,
-            email: _email,
-            walletAddress: _walletAddress,
-            admissionDate: block.timestamp,
-            isActive: true,
-            isGraduated: false
+        students[student] = Student({
+            name: name,
+            email: email,
+            totalFees: totalFees,
+            paidFees: 0,
+            exists: true,
+            graduated: false
         });
 
-        // Set initial financial record (example: 1000 ETH total fees)
-        financialRecords[studentId] = FinancialRecord({
-            studentId: studentId,
-            totalFees: 1000 ether,
-            paidAmount: 0,
-            fullyPaid: false,
-            dueDate: block.timestamp + 365 days
-        });
+        grantRole(STUDENT_ROLE, student);
 
-        studentByWallet[_walletAddress] = studentId;
-        
-        // Grant student role
-        _grantRole(_walletAddress, STUDENT_ROLE);
-
-        emit StudentRegistered(studentId, _name, _walletAddress);
-        return studentId;
+        emit StudentRegistered(student, name);
     }
 
-    /**
-     * @dev Admin: Update fee payment status
-     */
-    function updateFeeStatus(uint256 _studentId, uint256 _paidAmount) external onlyAdmin {
-        require(students[_studentId].id != 0, "Student does not exist");
-        
-        FinancialRecord storage record = financialRecords[_studentId];
-        record.paidAmount += _paidAmount;
-        
-        if (record.paidAmount >= record.totalFees) {
-            record.fullyPaid = true;
-        }
-        
-        emit FeeUpdated(_studentId, _paidAmount, record.fullyPaid);
-    }
+    // -------------------------
+    // Submit Grade
+    // -------------------------
 
-    /**
-     * @dev Admin: Issue graduation certificate
-     */
-    function issueCertificate(uint256 _studentId, string memory _degree) external onlyAdmin {
-        require(students[_studentId].id != 0, "Student does not exist");
-        require(!certificates[_studentId].issued, "Certificate already issued");
-        require(financialRecords[_studentId].fullyPaid, "Fees not fully paid");
-
-        students[_studentId].isGraduated = true;
-        students[_studentId].isActive = false;
-
-        // Generate certificate hash (in production, this would be IPFS hash)
-        string memory certificateHash = string(abi.encodePacked(
-            "CERT_", 
-            toString(_studentId), 
-            "_", 
-            _degree, 
-            "_", 
-            toString(block.timestamp)
-        ));
-
-        certificates[_studentId] = Certificate({
-            studentId: _studentId,
-            degree: _degree,
-            graduationDate: block.timestamp,
-            issued: true,
-            certificateHash: certificateHash
-        });
-
-        emit CertificateIssued(_studentId, _degree, block.timestamp);
-    }
-
-    /**
-     * @dev Admin: Add professor
-     */
-    function addProfessor(address _walletAddress) external onlyAdmin {
-        require(_walletAddress != address(0), "Invalid wallet address");
-        require(!professors[_walletAddress], "Professor already exists");
-
-        professors[_walletAddress] = true;
-        _grantRole(_walletAddress, PROFESSOR_ROLE);
-
-        emit ProfessorAdded(_walletAddress);
-    }
-
-    /**
-     * @dev Professor: Submit grade for student
-     */
     function submitGrade(
-        uint256 _studentId,
-        uint256 _year,
-        uint256 _semester,
-        string memory _subject,
-        string memory _grade
-    ) external onlyProfessor {
-        require(students[_studentId].id != 0, "Student does not exist");
-        require(students[_studentId].isActive, "Student is not active");
-        require(_year >= 1 && _year <= 4, "Year must be between 1-4");
-        require(_semester >= 1 && _semester <= 2, "Semester must be 1 or 2");
-        
-        studentGrades[_studentId].push(Grade({
-            year: _year,
-            semester: _semester,
-            subject: _subject,
-            grade: _grade,
-            professorAddress: msg.sender,
-            timestamp: block.timestamp
-        }));
+        address student,
+        string memory subject,
+        string memory grade
+    )
+        public
+        onlyRole(PROFESSOR_ROLE)
+        studentExists(student)
+    {
 
-        emit GradeSubmitted(_studentId, msg.sender, _subject, _grade);
+        require(
+            !gradeSubmitted[student][subject],
+            "Grade already submitted"
+        );
+
+        studentGrades[student].push(
+            Grade({
+                subject: subject,
+                grade: grade,
+                timestamp: block.timestamp
+            })
+        );
+
+        gradeSubmitted[student][subject] = true;
+
+        emit GradeSubmitted(student, subject, grade);
     }
 
-    /**
-     * @dev Professor: Get grades for a specific student
-     */
-    function getStudentGrades(uint256 _studentId) external view returns (Grade[] memory) {
-        require(hasRole(PROFESSOR_ROLE, msg.sender) || hasRole(ADMIN_ROLE, msg.sender), 
-            "Only professors or admin can view student grades");
-        require(students[_studentId].id != 0, "Student does not exist");
-        
-        return studentGrades[_studentId];
-    }
+    // -------------------------
+    // Pay Fees
+    // -------------------------
 
-    /**
-     * @dev Student: Get their own grades
-     */
-    function getMyGrades() external view onlyStudent returns (Grade[] memory) {
-        uint256 studentId = studentByWallet[msg.sender];
-        require(studentId != 0, "Student not found");
-        
-        return studentGrades[studentId];
-    }
+    function payFees()
+        public
+        payable
+        onlyRole(STUDENT_ROLE)
+        studentExists(msg.sender)
+    {
 
-    /**
-     * @dev Student: Get their financial status
-     */
-    function getMyFinancialStatus() external view onlyStudent returns (FinancialRecord memory) {
-        uint256 studentId = studentByWallet[msg.sender];
-        require(studentId != 0, "Student not found");
-        
-        return financialRecords[studentId];
-    }
+        require(msg.value > 0, "Send ETH");
 
-    /**
-     * @dev Student: Get their certificate
-     */
-    function getMyCertificate() external view onlyStudent returns (Certificate memory) {
-        uint256 studentId = studentByWallet[msg.sender];
-        require(studentId != 0, "Student not found");
-        require(certificates[studentId].issued, "Certificate not issued");
-        
-        return certificates[studentId];
-    }
+        Student storage student = students[msg.sender];
 
-    /**
-     * @dev Public: Verify certificate for employer verification
-     */
-    function verifyCertificate(uint256 _studentId) external view returns (bool, Certificate memory) {
-        Certificate memory cert = certificates[_studentId];
-        if (!cert.issued) {
-            return (false, cert);
+        require(
+            student.paidFees < student.totalFees,
+            "Fees already paid"
+        );
+
+        student.paidFees += msg.value;
+
+        if (student.paidFees > student.totalFees) {
+            student.paidFees = student.totalFees;
         }
-        return (true, cert);
+
+        emit FeesPaid(msg.sender, msg.value);
     }
 
-    /**
-     * @dev Public: Get student information
-     */
-    function getStudentInfo(uint256 _studentId) external view returns (Student memory, FinancialRecord memory) {
-        require(students[_studentId].id != 0, "Student does not exist");
-        
-        return (students[_studentId], financialRecords[_studentId]);
+    // -------------------------
+    // Issue Certificate
+    // -------------------------
+
+    function issueCertificate(
+        address student,
+        string memory degree
+    )
+        public
+        onlyRole(ADMIN_ROLE)
+        studentExists(student)
+    {
+
+        Student storage s = students[student];
+
+        require(
+            s.paidFees >= s.totalFees,
+            "Fees not fully paid"
+        );
+
+        require(
+            !s.graduated,
+            "Already graduated"
+        );
+
+        string memory hash = generateCertificateHash(
+            student,
+            degree
+        );
+
+        certificates[student].push(
+            Certificate({
+                degree: degree,
+                certificateHash: hash,
+                issuedDate: block.timestamp
+            })
+        );
+
+        s.graduated = true;
+
+        emit CertificateIssued(student, degree);
     }
 
-    /**
-     * @dev Get grades by year and semester for a student
-     */
-    function getGradesBySemester(uint256 _studentId, uint256 _year, uint256 _semester) 
-        external view returns (Grade[] memory) {
-        require(students[_studentId].id != 0, "Student does not exist");
-        
-        Grade[] memory allGrades = studentGrades[_studentId];
-        uint256 count = 0;
-        
-        // Count matching grades
-        for (uint256 i = 0; i < allGrades.length; i++) {
-            if (allGrades[i].year == _year && allGrades[i].semester == _semester) {
-                count++;
-            }
-        }
-        
-        // Create result array
-        Grade[] memory result = new Grade[](count);
-        uint256 index = 0;
-        
-        for (uint256 i = 0; i < allGrades.length; i++) {
-            if (allGrades[i].year == _year && allGrades[i].semester == _semester) {
-                result[index] = allGrades[i];
-                index++;
-            }
-        }
-        
-        return result;
+    // -------------------------
+    // View Functions
+    // -------------------------
+
+    function getStudent(address student)
+        public
+        view
+        returns (Student memory)
+    {
+        return students[student];
     }
 
-    /**
-     * @dev Get total student count
-     */
-    function getStudentCount() external view returns (uint256) {
-        return studentCounter;
+    function getGrades(address student)
+        public
+        view
+        returns (Grade[] memory)
+    {
+        return studentGrades[student];
     }
 
-    /**
-     * @dev Internal helper to convert uint to string
-     */
-    function toString(uint256 value) internal pure returns (string memory) {
-        if (value == 0) {
-            return "0";
+    function getCertificates(address student)
+        public
+        view
+        returns (Certificate[] memory)
+    {
+        return certificates[student];
+    }
+
+    function getFeeStatus(address student)
+        public
+        view
+        returns (uint256 total, uint256 paid)
+    {
+        Student memory s = students[student];
+        return (s.totalFees, s.paidFees);
+    }
+
+    // -------------------------
+    // Certificate Hash
+    // -------------------------
+
+    function generateCertificateHash(
+        address student,
+        string memory degree
+    )
+        internal
+        view
+        returns (string memory)
+    {
+
+        bytes32 hash = keccak256(
+            abi.encodePacked(
+                student,
+                degree,
+                block.timestamp
+            )
+        );
+
+        return toHexString(hash);
+    }
+
+    // -------------------------
+    // Bytes32 to String
+    // -------------------------
+
+    function toHexString(bytes32 data)
+        internal
+        pure
+        returns (string memory)
+    {
+
+        bytes memory alphabet = "0123456789abcdef";
+        bytes memory str = new bytes(64);
+
+        for (uint i = 0; i < 32; i++) {
+            str[i*2] = alphabet[uint(uint8(data[i] >> 4))];
+            str[1+i*2] = alphabet[uint(uint8(data[i] & 0x0f))];
         }
-        uint256 temp = value;
-        uint256 digits;
-        while (temp != 0) {
-            digits++;
-            temp /= 10;
-        }
-        bytes memory buffer = new bytes(digits);
-        while (value != 0) {
-            digits -= 1;
-            buffer[digits] = bytes1(uint8(48 + uint256(value % 10)));
-            value /= 10;
-        }
-        return string(buffer);
+
+        return string(str);
     }
 }
