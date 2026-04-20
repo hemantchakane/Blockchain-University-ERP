@@ -1,52 +1,36 @@
 const hre = require("hardhat");
-const fs = require("fs");
-const path = require("path");
 
 async function main() {
+  const contractAddress = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
 
-    console.log("⚙️ Setting up roles...");
+  const [admin, faculty, student] = await hre.ethers.getSigners();
 
-    // Load deployed.json
-    const deployedPath = path.join(__dirname, "../deployed.json");
-    const deployed = JSON.parse(fs.readFileSync(deployedPath, "utf8"));
+  const erp = await hre.ethers.getContractAt(
+    "UniversityERP",
+    contractAddress
+  );
 
-    const contractAddress = deployed.UniversityERP.address;
+  console.log("Admin:", admin.address);
+  console.log("Faculty:", faculty.address);
+  console.log("Student:", student.address);
 
-    console.log("Using contract:", contractAddress);
+  // Add Faculty
+  let tx = await erp.addFaculty(faculty.address);
+  await tx.wait();
+  console.log("✅ Faculty added");
 
-    const [admin, professor, student, student2] = await hre.ethers.getSigners();
+  // Register Student
+  tx = await erp.registerStudent(student.address);
+  await tx.wait();
+  console.log("✅ Student registered");
 
-    const universityERP = await hre.ethers.getContractAt(
-        "UniversityERP",
-        contractAddress
-    );
-
-    const PROFESSOR_ROLE = await universityERP.PROFESSOR_ROLE();
-
-    console.log("Assigning professor role...");
-
-    await universityERP.grantRole(PROFESSOR_ROLE, professor.address);
-
-    console.log("Registering students...");
-
-    await universityERP.registerStudent(
-        student.address,
-        "John Doe",
-        "john@university.edu",
-        hre.ethers.utils.parseEther("10")
-    );
-
-    await universityERP.registerStudent(
-        student2.address,
-        "Jane Doe",
-        "jane@university.edu",
-        hre.ethers.utils.parseEther("12")
-    );
-
-    console.log("✅ Setup complete");
+  // Set Student Name
+  tx = await erp.setStudentName(student.address, "John Doe");
+  await tx.wait();
+  console.log("✅ Student name set");
 }
 
 main().catch((error) => {
-    console.error("❌ Setup failed:", error);
-    process.exitCode = 1;
+  console.error(error);
+  process.exitCode = 1;
 });

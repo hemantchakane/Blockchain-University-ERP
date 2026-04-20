@@ -1,0 +1,121 @@
+AUTHENTICATION
+Nonce = one-time random number
+1. Backend generates random nonce
+2. User signs THAT nonce
+3. Backend verifies it
+4. Nonce is deleted
+
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  wallet_address TEXT UNIQUE NOT NULL,
+  role TEXT NOT NULL DEFAULT 'student'
+);
+
+CREATE TABLE students (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),
+    name TEXT
+);
+
+CREATE TABLE academic_years (
+    id SERIAL PRIMARY KEY,
+    student_id INT REFERENCES students(id) ON DELETE CASCADE,
+    year_number INT
+);
+
+CREATE TABLE semesters (
+    id SERIAL PRIMARY KEY,
+    year_id INT REFERENCES academic_years(id) ON DELETE CASCADE,
+    semester_number INT
+);
+
+CREATE TABLE subjects (
+    id SERIAL PRIMARY KEY,
+    semester_id INT REFERENCES semesters(id) ON DELETE CASCADE,
+    name TEXT,
+    grade TEXT,
+    hash TEXT
+);
+
+
+STEPS TO START THE PROJECT
+
+🥇 STEP 1 — Start Blockchain
+
+Go to your blockchain folder:
+
+cd blockchain
+
+Run:
+
+npx hardhat node
+
+✅ Output you should see
+Account #0: 0xf39f...
+Private Key: 0xabc...
+
+🥈 STEP 2 — Deploy Contract
+
+Open new terminal (keep node running)
+
+cd blockchain
+
+Run:
+
+npx hardhat run scripts/deploy.js --network localhost
+✅ Output
+Contract deployed to: 0x123...
+
+🥉 STEP 3 — Setup Roles (VERY IMPORTANT)
+
+Run your role script:
+
+npx hardhat run scripts/setupRoles.js --network localhost
+🧠 What this does
+Account 0 → admin
+(optional) other accounts → faculty
+
+
+🧱 STEP 4 — Update Backend Config
+
+Go to:
+
+backend/blockchain/contract.js
+✅ Update:
+const CONTRACT_ADDRESS = "0x123..."; // new address
+✅ Also ensure:
+const privateKey = "0xabc..."; // Account 0 private key
+
+
+🥇 STEP 5 — Start Backend
+cd backend
+node server.js
+✅ Output
+Server running on port 5000
+Connected to PostgreSQL
+
+🥈 STEP 6 — Start Frontend
+cd frontend
+npm run dev
+✅ Open browser
+http://localhost:5173
+
+
+🧠 STEP 7 — MetaMask Setup
+
+Open MetaMask
+
+✅ Select:
+Network → Localhost 8545
+Account → imported Hardhat account(Account 0)
+
+
+🧪 STEP 8 — Test Flow
+🟢 First login
+Connect Wallet
+→ Sign message
+→ Create profile (only if student)
+🟢 Then:
+Add Year
+→ Add Semester
+→ Add Subject

@@ -2,8 +2,8 @@
   "_format": "hh-sol-cache-2",
   "files": {
     "D:\\decentralized-university-erp\\blockchain\\contracts\\AccessControl.sol": {
-      "lastModificationDate": 1775106464963,
-      "contentHash": "33dca237d06c9e38847746c8795ef8cb",
+      "lastModificationDate": 1776574217059,
+      "contentHash": "9d139081c5e8d1f10cf7a5e2cfa7dada",
       "sourceName": "contracts/AccessControl.sol",
       "solcConfig": {
         "version": "0.8.20",
@@ -38,8 +38,8 @@
       ]
     },
     "D:\\decentralized-university-erp\\blockchain\\contracts\\UniversityERP.sol": {
-      "lastModificationDate": 1775115226026,
-      "contentHash": "dfecc38439521a9944110eb7fdc79887",
+      "lastModificationDate": 1776574600101,
+      "contentHash": "d2ad80f1e690d1e5858dd796ceef3442",
       "sourceName": "contracts/UniversityERP.sol",
       "solcConfig": {
         "version": "0.8.20",

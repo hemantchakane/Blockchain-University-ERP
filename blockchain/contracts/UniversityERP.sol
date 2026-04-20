@@ -5,269 +5,129 @@ import "./AccessControl.sol";
 
 contract UniversityERP is AccessControl {
 
-    // -------------------------
-    // Structs
-    // -------------------------
+    // ---------------- DATA STRUCTURES ----------------
+
+    struct Subject {
+        uint id;
+        string name;
+        string grade;
+    }
+
+    struct Semester {
+        uint id;
+        uint subjectCount;
+        mapping(uint => Subject) subjects;
+    }
+
+    struct Year {
+        uint id;
+        uint semesterCount;
+        mapping(uint => Semester) semesters;
+    }
 
     struct Student {
         string name;
-        string email;
-        uint256 totalFees;
-        uint256 paidFees;
-        bool exists;
-        bool graduated;
+        uint yearCount;
+        mapping(uint => Year) academicYears;
     }
-
-    struct Grade {
-        string subject;
-        string grade;
-        uint256 timestamp;
-    }
-
-    struct Certificate {
-        string degree;
-        string certificateHash;
-        uint256 issuedDate;
-    }
-
-    // -------------------------
-    // Storage
-    // -------------------------
 
     mapping(address => Student) private students;
-    mapping(address => Grade[]) private studentGrades;
-    mapping(address => Certificate[]) private certificates;
 
-    mapping(address => mapping(string => bool)) gradeSubmitted;
+    // ---------------- EVENTS ----------------
 
-    // -------------------------
-    // Events
-    // -------------------------
+    event StudentNameSet(address indexed student, string name);
+    event YearAdded(address indexed student, uint yearId);
+    event SemesterAdded(address indexed student, uint yearId, uint semesterId);
+    event SubjectAdded(address indexed student, uint yearId, uint semesterId, string subject, string grade);
 
-    event StudentRegistered(address student, string name);
-    event GradeSubmitted(address student, string subject, string grade);
-    event FeesPaid(address student, uint256 amount);
-    event CertificateIssued(address student, string degree);
+    // ---------------- STUDENT MANAGEMENT ----------------
 
-    // -------------------------
-    // Modifiers
-    // -------------------------
+    function setStudentName(address _student, string memory _name) public onlyAdmin {
+        require(isStudent[_student], "Not registered student");
+        students[_student].name = _name;
 
-    modifier studentExists(address student) {
-        require(students[student].exists, "Student not found");
-        _;
+        emit StudentNameSet(_student, _name);
     }
 
-    // -------------------------
-    // Register Student
-    // -------------------------
+    // ---------------- ACADEMIC STRUCTURE ----------------
 
-    function registerStudent(
-        address student,
-        string memory name,
-        string memory email,
-        uint256 totalFees
-    ) public onlyRole(ADMIN_ROLE) {
+    function addYear(address _student) public onlyFaculty {
+        require(isStudent[_student], "Invalid student");
 
-        require(!students[student].exists, "Student already exists");
+        Student storage s = students[_student];
+        s.yearCount++;
 
-        students[student] = Student({
-            name: name,
-            email: email,
-            totalFees: totalFees,
-            paidFees: 0,
-            exists: true,
-            graduated: false
+        Year storage y = s.academicYears[s.yearCount];
+        y.id = s.yearCount;
+
+        emit YearAdded(_student, y.id);
+    }
+
+    function addSemester(address _student, uint _yearId) public onlyFaculty {
+        require(isStudent[_student], "Invalid student");
+
+        Year storage y = students[_student].academicYears[_yearId];
+        require(y.id != 0, "Year does not exist");
+
+        y.semesterCount++;
+
+        Semester storage sem = y.semesters[y.semesterCount];
+        sem.id = y.semesterCount;
+
+        emit SemesterAdded(_student, _yearId, sem.id);
+    }
+
+    function addSubject(
+        address _student,
+        uint _yearId,
+        uint _semesterId,
+        string memory _name,
+        string memory _grade
+    ) public onlyFaculty {
+
+        Semester storage sem = students[_student]
+            .academicYears[_yearId]
+            .semesters[_semesterId];
+
+        require(sem.id != 0, "Semester does not exist");
+
+        sem.subjectCount++;
+
+        sem.subjects[sem.subjectCount] = Subject({
+            id: sem.subjectCount,
+            name: _name,
+            grade: _grade
         });
 
-        grantRole(STUDENT_ROLE, student);
-
-        emit StudentRegistered(student, name);
+        emit SubjectAdded(_student, _yearId, _semesterId, _name, _grade);
     }
 
-    // -------------------------
-    // Submit Grade
-    // -------------------------
+    // ---------------- VIEW FUNCTIONS ----------------
 
-    function submitGrade(
-        address student,
-        string memory subject,
-        string memory grade
-    )
-        public
-        onlyRole(PROFESSOR_ROLE)
-        studentExists(student)
-    {
-
-        require(
-            !gradeSubmitted[student][subject],
-            "Grade already submitted"
-        );
-
-        studentGrades[student].push(
-            Grade({
-                subject: subject,
-                grade: grade,
-                timestamp: block.timestamp
-            })
-        );
-
-        gradeSubmitted[student][subject] = true;
-
-        emit GradeSubmitted(student, subject, grade);
+    function getStudentName(address _student) public view returns (string memory) {
+        return students[_student].name;
     }
 
-    // -------------------------
-    // Pay Fees
-    // -------------------------
-
-    function payFees()
-        public
-        payable
-        onlyRole(STUDENT_ROLE)
-        studentExists(msg.sender)
-    {
-
-        require(msg.value > 0, "Send ETH");
-
-        Student storage student = students[msg.sender];
-
-        require(
-            student.paidFees < student.totalFees,
-            "Fees already paid"
-        );
-
-        student.paidFees += msg.value;
-
-        if (student.paidFees > student.totalFees) {
-            student.paidFees = student.totalFees;
-        }
-
-        emit FeesPaid(msg.sender, msg.value);
+    function getYearCount(address _student) public view returns (uint) {
+        return students[_student].yearCount;
     }
 
-    // -------------------------
-    // Issue Certificate
-    // -------------------------
-
-    function issueCertificate(
-        address student,
-        string memory degree
-    )
-        public
-        onlyRole(ADMIN_ROLE)
-        studentExists(student)
-    {
-
-        Student storage s = students[student];
-
-        require(
-            s.paidFees >= s.totalFees,
-            "Fees not fully paid"
-        );
-
-        require(
-            !s.graduated,
-            "Already graduated"
-        );
-
-        string memory hash = generateCertificateHash(
-            student,
-            degree
-        );
-
-        certificates[student].push(
-            Certificate({
-                degree: degree,
-                certificateHash: hash,
-                issuedDate: block.timestamp
-            })
-        );
-
-        s.graduated = true;
-
-        emit CertificateIssued(student, degree);
+    function getSemesterCount(address _student, uint _yearId) public view returns (uint) {
+        return students[_student].academicYears[_yearId].semesterCount;
     }
 
-    // -------------------------
-    // View Functions
-    // -------------------------
+    function getSubject(
+        address _student,
+        uint _yearId,
+        uint _semesterId,
+        uint _subjectId
+    ) public view returns (string memory, string memory) {
 
-    function getStudent(address student)
-        public
-        view
-        returns (Student memory)
-    {
-        return students[student];
-    }
+        Subject storage sub = students[_student]
+            .academicYears[_yearId]
+            .semesters[_semesterId]
+            .subjects[_subjectId];
 
-    function getGrades(address student)
-        public
-        view
-        returns (Grade[] memory)
-    {
-        return studentGrades[student];
-    }
-
-    function getCertificates(address student)
-        public
-        view
-        returns (Certificate[] memory)
-    {
-        return certificates[student];
-    }
-
-    function getFeeStatus(address student)
-        public
-        view
-        returns (uint256 total, uint256 paid)
-    {
-        Student memory s = students[student];
-        return (s.totalFees, s.paidFees);
-    }
-
-    // -------------------------
-    // Certificate Hash
-    // -------------------------
-
-    function generateCertificateHash(
-        address student,
-        string memory degree
-    )
-        internal
-        view
-        returns (string memory)
-    {
-
-        bytes32 hash = keccak256(
-            abi.encodePacked(
-                student,
-                degree,
-                block.timestamp
-            )
-        );
-
-        return toHexString(hash);
-    }
-
-    // -------------------------
-    // Bytes32 to String
-    // -------------------------
-
-    function toHexString(bytes32 data)
-        internal
-        pure
-        returns (string memory)
-    {
-
-        bytes memory alphabet = "0123456789abcdef";
-        bytes memory str = new bytes(64);
-
-        for (uint i = 0; i < 32; i++) {
-            str[i*2] = alphabet[uint(uint8(data[i] >> 4))];
-            str[1+i*2] = alphabet[uint(uint8(data[i] & 0x0f))];
-        }
-
-        return string(str);
+        return (sub.name, sub.grade);
     }
 }
