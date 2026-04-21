@@ -1,21 +1,25 @@
 const express = require("express");
 const router = express.Router();
 
-const {
-  createStudent,
-  addYear,
-  addSemester,
-  addSubject,
-  getStudentData,
-  getFullRecord
-} = require("../controllers/studentController");
+const controller = require("../controllers/studentController");
 
+// Student / Faculty Actions
+router.post("/create", controller.createStudent);
+router.post("/year", controller.addYear);
+router.post("/semester", controller.addSemester);
+router.post("/subject", controller.addSubject);
 
-router.post("/", createStudent);
-router.post("/year", addYear);
-router.post("/semester", addSemester);
-router.post("/subject", addSubject);
-router.get("/records/:wallet", getFullRecord);
-router.get("/:address", getStudentData);
+// Admin Routes
+router.get("/admin/users", controller.getAllUsers);
+router.post("/admin/make-faculty", controller.makeFaculty);
+
+// Records
+router.get("/records/:wallet", controller.getFullRecord);
+
+// Verify
+router.get("/verify/:id", controller.verifySubject);
+
+// Keep Last
+router.get("/:address", controller.getStudentData);
 
 module.exports = router;

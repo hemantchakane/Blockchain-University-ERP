@@ -1,47 +1,32 @@
-import { useState } from "react";
-import { api } from "../api";
-import { ethers } from "ethers";
-
 export default function WalletConnect({ setUser }) {
-  const [loading, setLoading] = useState(false);
-
   const connectWallet = async () => {
-    if (loading) return;
-
     try {
-      setLoading(true);
-
-      const provider = new ethers.providers.Web3Provider(window.ethereum);
-      await provider.send("eth_requestAccounts", []);
-
-      const signer = provider.getSigner();
-      const address = await signer.getAddress();
-
-      const { nonce } = await api.getNonce(address);
-
-      const signature = await signer.signMessage(nonce);
-
-      const res = await api.verify(address, signature);
-
-      if (res.success) {
-        setUser(address);
+      if (!window.ethereum) {
+        alert("Install MetaMask");
+        return;
       }
+
+      const accounts = await window.ethereum.request({
+        method: "eth_requestAccounts",
+      });
+
+      const wallet = accounts[0].toLowerCase();
+
+      setUser(wallet);
 
     } catch (err) {
       console.error(err);
-    } finally {
-      setLoading(false);
+      alert("Wallet connection failed");
     }
   };
 
   return (
-    <div className="flex items-center justify-center h-screen">
+    <div className="p-6">
       <button
         onClick={connectWallet}
-        disabled={loading}
-        className="bg-blue-500 text-white px-6 py-3 rounded"
+        className="bg-blue-500 text-white px-4 py-2"
       >
-        {loading ? "Connecting..." : "Connect Wallet"}
+        Connect Wallet
       </button>
     </div>
   );

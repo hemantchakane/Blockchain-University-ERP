@@ -10,22 +10,72 @@ export default function AddSubject({ user }) {
   });
 
   const handleSubmit = async () => {
-    const res = await api.addSubject({
-      wallet: user,
-      ...form,
-    });
+    const res = await api.addSubject(
+      user,
+      form.yearId,
+      form.semesterId,
+      form.name,
+      form.grade
+    );
 
-    alert(JSON.stringify(res));
+    alert(res.message || "Subject Added");
+
+    setForm({
+      yearId: "",
+      semesterId: "",
+      name: "",
+      grade: "",
+    });
   };
 
   return (
-    <div>
-      <input placeholder="Year ID" onChange={e => setForm({...form, yearId: e.target.value})} />
-      <input placeholder="Semester ID" onChange={e => setForm({...form, semesterId: e.target.value})} />
-      <input placeholder="Subject" onChange={e => setForm({...form, name: e.target.value})} />
-      <input placeholder="Grade" onChange={e => setForm({...form, grade: e.target.value})} />
+    <div className="bg-slate-50 p-6 rounded-2xl shadow">
+      <h2 className="text-xl font-bold mb-4">
+        Add Subject
+      </h2>
 
-      <button onClick={handleSubmit} className="bg-green-500 text-white px-3 py-2">
+      <div className="grid grid-cols-2 gap-4">
+        <input
+          className="border p-3 rounded-xl"
+          placeholder="Year ID"
+          value={form.yearId}
+          onChange={(e) =>
+            setForm({ ...form, yearId: e.target.value })
+          }
+        />
+
+        <input
+          className="border p-3 rounded-xl"
+          placeholder="Semester ID"
+          value={form.semesterId}
+          onChange={(e) =>
+            setForm({ ...form, semesterId: e.target.value })
+          }
+        />
+
+        <input
+          className="border p-3 rounded-xl"
+          placeholder="Subject Name"
+          value={form.name}
+          onChange={(e) =>
+            setForm({ ...form, name: e.target.value })
+          }
+        />
+
+        <input
+          className="border p-3 rounded-xl"
+          placeholder="Grade"
+          value={form.grade}
+          onChange={(e) =>
+            setForm({ ...form, grade: e.target.value })
+          }
+        />
+      </div>
+
+      <button
+        onClick={handleSubmit}
+        className="mt-5 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl"
+      >
         Add Subject
       </button>
     </div>

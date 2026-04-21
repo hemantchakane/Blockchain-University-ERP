@@ -33,6 +33,9 @@ contract UniversityERP is AccessControl {
 
     mapping(address => Student) private students;
 
+    // NEW HASH STORAGE
+    mapping(uint => string) public subjectHashes;
+
     // ---------------- EVENTS ----------------
 
     event StudentNameSet(address indexed student, string name);
@@ -40,10 +43,13 @@ contract UniversityERP is AccessControl {
     event SemesterAdded(address indexed student, uint yearId, uint semesterId);
     event SubjectAdded(address indexed student, uint yearId, uint semesterId, string subject, string grade);
 
+    event HashStored(uint subjectId, string hash);
+
     // ---------------- STUDENT MANAGEMENT ----------------
 
     function setStudentName(address _student, string memory _name) public onlyAdmin {
         require(isStudent[_student], "Not registered student");
+
         students[_student].name = _name;
 
         emit StudentNameSet(_student, _name);
@@ -55,6 +61,7 @@ contract UniversityERP is AccessControl {
         require(isStudent[_student], "Invalid student");
 
         Student storage s = students[_student];
+
         s.yearCount++;
 
         Year storage y = s.academicYears[s.yearCount];
@@ -67,6 +74,7 @@ contract UniversityERP is AccessControl {
         require(isStudent[_student], "Invalid student");
 
         Year storage y = students[_student].academicYears[_yearId];
+
         require(y.id != 0, "Year does not exist");
 
         y.semesterCount++;
@@ -100,6 +108,25 @@ contract UniversityERP is AccessControl {
         });
 
         emit SubjectAdded(_student, _yearId, _semesterId, _name, _grade);
+    }
+
+    // ---------------- BLOCKCHAIN HASH ----------------
+
+    function storeSubjectHash(
+        uint _subjectId,
+        string memory _hash
+    ) public onlyFaculty {
+
+        subjectHashes[_subjectId] = _hash;
+
+        emit HashStored(_subjectId, _hash);
+    }
+
+    function getSubjectHash(
+        uint _subjectId
+    ) public view returns (string memory) {
+
+        return subjectHashes[_subjectId];
     }
 
     // ---------------- VIEW FUNCTIONS ----------------
