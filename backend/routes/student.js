@@ -3,23 +3,98 @@ const router = express.Router();
 
 const controller = require("../controllers/studentController");
 
-// Student / Faculty Actions
+const auth = require("../middleware/auth");
+const role = require("../middleware/role");
+
+// ================= PUBLIC =================
 router.post("/create", controller.createStudent);
-router.post("/year", controller.addYear);
-router.post("/semester", controller.addSemester);
-router.post("/subject", controller.addSubject);
 
-// Admin Routes
-router.get("/admin/users", controller.getAllUsers);
-router.post("/admin/make-faculty", controller.makeFaculty);
+// ================= FACULTY ONLY =================
+router.post(
+  "/year",
+  auth,
+  role("faculty"),
+  controller.addYear
+);
 
-// Records
-router.get("/records/:wallet", controller.getFullRecord);
+router.post(
+  "/semester",
+  auth,
+  role("faculty"),
+  controller.addSemester
+);
 
-// Verify
-router.get("/verify/:id", controller.verifySubject);
+router.post(
+  "/subject",
+  auth,
+  role("faculty"),
+  controller.addSubject
+);
 
-// Keep Last
-router.get("/:address", controller.getStudentData);
+router.post(
+  "/assign-grade",
+  auth,
+  role("faculty"),
+  controller.assignGrade
+);
+
+router.get(
+  "/faculty/students/:wallet",
+  auth,
+  role("faculty"),
+  controller.getFacultyStudents
+);
+
+// ✅ NEW ROUTE
+router.get(
+  "/faculty/profile/:wallet",
+  auth,
+  role("faculty"),
+  controller.getFacultyProfile
+);
+
+// ================= ADMIN ONLY =================
+router.get(
+  "/admin/users",
+  auth,
+  role("admin"),
+  controller.getAllUsers
+);
+
+router.post(
+  "/admin/make-faculty",
+  auth,
+  role("admin"),
+  controller.makeFaculty
+);
+
+router.post(
+  "/admin/register-faculty",
+  auth,
+  role("admin"),
+  controller.registerFaculty
+);
+
+// ================= AUTHENTICATED USERS =================
+router.get(
+  "/records/:wallet",
+  auth,
+  role("admin", "faculty", "student"),
+  controller.getFullRecord
+);
+
+router.get(
+  "/verify/:id",
+  auth,
+  role("admin", "faculty", "student"),
+  controller.verifySubject
+);
+
+router.get(
+  "/:address",
+  auth,
+  role("admin", "faculty", "student"),
+  controller.getStudentData
+);
 
 module.exports = router;

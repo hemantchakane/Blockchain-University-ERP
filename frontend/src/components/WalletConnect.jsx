@@ -1,33 +1,119 @@
-export default function WalletConnect({ setUser }) {
-  const connectWallet = async () => {
+import { useState } from "react";
+
+export default function WalletConnect({
+  setUser,
+  setRole
+}) {
+  const [form, setForm] = useState({
+    email: "",
+    password: ""
+  });
+
+  const [loading, setLoading] = useState(false);
+
+  const login = async () => {
     try {
-      if (!window.ethereum) {
-        alert("Install MetaMask");
+      setLoading(true);
+
+      // clear old session first
+      localStorage.clear();
+
+      const res = await fetch(
+        "http://localhost:5000/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json"
+          },
+          body: JSON.stringify({
+            email: form.email.trim(),
+            password: form.password.trim()
+          })
+        }
+      );
+
+      const data = await res.json();
+
+      if (!data.success) {
+        alert(data.error || "Login failed");
         return;
       }
 
-      const accounts = await window.ethereum.request({
-        method: "eth_requestAccounts",
-      });
+      // save fresh session
+      localStorage.setItem(
+        "token",
+        data.token
+      );
 
-      const wallet = accounts[0].toLowerCase();
+      localStorage.setItem(
+        "wallet",
+        data.user.wallet_address
+      );
 
-      setUser(wallet);
+      localStorage.setItem(
+        "role",
+        data.user.role
+      );
+
+      // slight delay ensures storage settled
+      setTimeout(() => {
+        setUser(
+          data.user.wallet_address
+        );
+
+        setRole(
+          data.user.role
+        );
+      }, 100);
 
     } catch (err) {
       console.error(err);
-      alert("Wallet connection failed");
+      alert("Login failed");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="p-6">
+    <div className="space-y-4">
+
+      <input
+        type="email"
+        placeholder="Email"
+        className="w-full p-3 rounded-xl text-black"
+        value={form.email}
+        onChange={(e) =>
+          setForm({
+            ...form,
+            email: e.target.value
+          })
+        }
+      />
+
+      <input
+        type="password"
+        placeholder="Password"
+        className="w-full p-3 rounded-xl text-black"
+        value={form.password}
+        onChange={(e) =>
+          setForm({
+            ...form,
+            password: e.target.value
+          })
+        }
+      />
+
       <button
-        onClick={connectWallet}
-        className="bg-blue-500 text-white px-4 py-2"
+        onClick={login}
+        disabled={loading}
+        className="bg-blue-600 w-full py-3 rounded-xl text-white disabled:opacity-50"
       >
-        Connect Wallet
+        {loading
+          ? "Logging in..."
+          : "Login"}
       </button>
+
     </div>
   );
 }

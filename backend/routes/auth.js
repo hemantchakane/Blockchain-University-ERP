@@ -1,9 +1,10 @@
 const express = require("express");
 const router = express.Router();
 
-const { getNonce, verifySignature } = require("../controllers/authController");
+const {
+  login
+} = require("../controllers/authController");
 
-router.post("/nonce", getNonce);
-router.post("/verify", verifySignature);
+router.post("/login", login);
 
 module.exports = router;

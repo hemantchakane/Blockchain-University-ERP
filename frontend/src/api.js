@@ -1,47 +1,73 @@
 const BASE_URL = "http://localhost:5000";
 
+const getToken = () => {
+  return localStorage.getItem("token");
+};
+
+const authHeaders = () => {
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${getToken()}`
+  };
+};
+
 export const api = {
   // ================= CHECK USER =================
   checkStudent: async (address) => {
-    const res = await fetch(`${BASE_URL}/student/${address}`);
+    const res = await fetch(
+      `${BASE_URL}/student/${address}`,
+      {
+        headers: authHeaders()
+      }
+    );
+
     return await res.json();
   },
 
   // ================= CREATE PROFILE =================
   createStudent: async (wallet, name) => {
-    const res = await fetch(`${BASE_URL}/student/create`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ wallet, name }),
-    });
+    const res = await fetch(
+      `${BASE_URL}/student/create`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          wallet,
+          name
+        })
+      }
+    );
 
     return await res.json();
   },
 
   // ================= ADD YEAR =================
   addYear: async (wallet) => {
-    const res = await fetch(`${BASE_URL}/student/year`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ wallet }),
-    });
+    const res = await fetch(
+      `${BASE_URL}/student/year`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ wallet })
+      }
+    );
 
     return await res.json();
   },
 
   // ================= ADD SEMESTER =================
   addSemester: async (wallet, yearId) => {
-    const res = await fetch(`${BASE_URL}/student/semester`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ wallet, yearId }),
-    });
+    const res = await fetch(
+      `${BASE_URL}/student/semester`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          wallet,
+          yearId
+        })
+      }
+    );
 
     return await res.json();
   },
@@ -54,19 +80,20 @@ export const api = {
     name,
     grade
   ) => {
-    const res = await fetch(`${BASE_URL}/student/subject`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        wallet,
-        yearId,
-        semesterId,
-        name,
-        grade,
-      }),
-    });
+    const res = await fetch(
+      `${BASE_URL}/student/subject`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          wallet,
+          yearId,
+          semesterId,
+          name,
+          grade
+        })
+      }
+    );
 
     return await res.json();
   },
@@ -74,24 +101,36 @@ export const api = {
   // ================= GET RECORDS =================
   getRecords: async (wallet) => {
     const res = await fetch(
-      `${BASE_URL}/student/records/${wallet}`
+      `${BASE_URL}/student/records/${wallet}`,
+      {
+        headers: authHeaders()
+      }
     );
+
     return await res.json();
   },
 
   // ================= VERIFY SUBJECT =================
   verifySubject: async (id) => {
     const res = await fetch(
-      `${BASE_URL}/student/verify/${id}`
+      `${BASE_URL}/student/verify/${id}`,
+      {
+        headers: authHeaders()
+      }
     );
+
     return await res.json();
   },
 
   // ================= ADMIN =================
   getUsers: async () => {
     const res = await fetch(
-      `${BASE_URL}/student/admin/users`
+      `${BASE_URL}/student/admin/users`,
+      {
+        headers: authHeaders()
+      }
     );
+
     return await res.json();
   },
 
@@ -100,10 +139,8 @@ export const api = {
       `${BASE_URL}/student/admin/make-faculty`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ wallet }),
+        headers: authHeaders(),
+        body: JSON.stringify({ wallet })
       }
     );
 
@@ -115,13 +152,11 @@ export const api = {
       `${BASE_URL}/student/admin/make-student`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ wallet }),
+        headers: authHeaders(),
+        body: JSON.stringify({ wallet })
       }
     );
 
     return await res.json();
-  },
+  }
 };
