@@ -1,17 +1,50 @@
 const pool = require("../db");
 const { ethers } = require("ethers");
-const contract = require("../blockchain/contract");
+const { getContract } = require("../blockchain/contract");
 
-// ================= CREATE STUDENT =================
+/* ==================================================
+   WALLET PRIVATE KEY MAP (Hardhat Demo Accounts)
+================================================== */
+const walletMap = {
+  "0x70997970c51812dc3a010c7d01b50e0d17dc79c8":
+    "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+
+  "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc":
+    "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
+};
+
+const adminPrivateKey =
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+
+/* ==================================================
+   HELPERS
+================================================== */
+const hashSubject = (row) => {
+  const data = {
+    id: row.id,
+    semester_id: row.semester_id,
+    name: row.name,
+    grade: row.grade
+  };
+
+  return ethers.utils.keccak256(
+    ethers.utils.toUtf8Bytes(
+      JSON.stringify(data)
+    )
+  );
+};
+
+/* ==================================================
+   CREATE STUDENT (OLD ROUTE KEPT)
+================================================== */
 exports.createStudent = async (req, res) => {
   const { wallet, name } = req.body;
 
   try {
     let user = await pool.query(
       `
-      SELECT *
-      FROM users
-      WHERE LOWER(wallet_address) = LOWER($1)
+      SELECT * FROM users
+      WHERE LOWER(wallet_address)=LOWER($1)
       `,
       [wallet]
     );
@@ -19,8 +52,8 @@ exports.createStudent = async (req, res) => {
     if (user.rows.length === 0) {
       user = await pool.query(
         `
-        INSERT INTO users (wallet_address, role)
-        VALUES ($1,'student')
+        INSERT INTO users(wallet_address,role)
+        VALUES($1,'student')
         RETURNING *
         `,
         [wallet.toLowerCase()]
@@ -29,23 +62,22 @@ exports.createStudent = async (req, res) => {
 
     const userId = user.rows[0].id;
 
-    const existingStudent = await pool.query(
+    const check = await pool.query(
       `
-      SELECT *
-      FROM students
-      WHERE user_id = $1
+      SELECT * FROM students
+      WHERE user_id=$1
       `,
       [userId]
     );
 
-    if (existingStudent.rows.length > 0) {
-      return res.json(existingStudent.rows[0]);
+    if (check.rows.length > 0) {
+      return res.json(check.rows[0]);
     }
 
     const result = await pool.query(
       `
-      INSERT INTO students (user_id, name)
-      VALUES ($1,$2)
+      INSERT INTO students(user_id,name)
+      VALUES($1,$2)
       RETURNING *
       `,
       [userId, name]
@@ -54,201 +86,260 @@ exports.createStudent = async (req, res) => {
     res.json(result.rows[0]);
 
   } catch (err) {
-    console.error("createStudent error:", err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
 
-// ================= ADD YEAR =================
-exports.addYear = async (req, res) => {
-  const { wallet } = req.body;
+/* ==================================================
+   ADMIN REGISTER STUDENT
+================================================== */
+exports.registerStudent = async (req, res) => {
+  const {
+    wallet,
+    email,
+    password,
+    name,
+    department,
+    year,
+    semester
+  } = req.body;
 
   try {
-    const studentRes = await pool.query(
+    let user = await pool.query(
       `
-      SELECT s.id
-      FROM students s
-      JOIN users u ON s.user_id = u.id
-      WHERE LOWER(u.wallet_address) = LOWER($1)
+      SELECT * FROM users
+      WHERE LOWER(wallet_address)=LOWER($1)
       `,
       [wallet]
     );
 
-    if (studentRes.rows.length === 0) {
+    if (user.rows.length === 0) {
+      user = await pool.query(
+        `
+        INSERT INTO users(
+          wallet_address,
+          email,
+          password,
+          role,
+          full_name
+        )
+        VALUES($1,$2,$3,'student',$4)
+        RETURNING *
+        `,
+        [
+          wallet.toLowerCase(),
+          email,
+          password,
+          name
+        ]
+      );
+    }
+
+    const userId = user.rows[0].id;
+
+    const exists = await pool.query(
+      `
+      SELECT * FROM students
+      WHERE user_id=$1
+      `,
+      [userId]
+    );
+
+    if (exists.rows.length > 0) {
       return res.status(400).json({
+        error: "Student already exists"
+      });
+    }
+
+    await pool.query(
+      `
+      INSERT INTO students(
+        user_id,
+        name,
+        department,
+        year,
+        semester,
+        assigned_year,
+        assigned_semester
+      )
+      VALUES($1,$2,$3,$4,$5,$4,$5)
+      `,
+      [
+        userId,
+        name,
+        department,
+        year,
+        semester
+      ]
+    );
+
+    res.json({
+      success: true,
+      message: "Student registered"
+    });
+
+  } catch (err) {
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+
+/* ==================================================
+   UPDATE STUDENT
+================================================== */
+exports.updateStudent = async (req, res) => {
+  const { id } = req.params;
+
+  const {
+    name,
+    department,
+    year,
+    semester
+  } = req.body;
+
+  try {
+    await pool.query(
+      `
+      UPDATE students
+      SET
+        name=$1,
+        department=$2,
+        year=$3,
+        semester=$4,
+        assigned_year=$3,
+        assigned_semester=$4
+      WHERE user_id=$5
+      `,
+      [
+        name,
+        department,
+        year,
+        semester,
+        id
+      ]
+    );
+
+    res.json({
+      success: true,
+      message: "Student updated"
+    });
+
+  } catch (err) {
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+/* ==================================================
+   PROMOTE STUDENT
+================================================== */
+exports.promoteStudent = async (req, res) => {
+  const { id } = req.params; // users.id coming from frontend
+
+  try {
+    const result = await pool.query(
+      `
+      SELECT *
+      FROM students
+      WHERE user_id=$1
+      `,
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
         error: "Student not found"
       });
     }
 
-    const studentId = studentRes.rows[0].id;
+    const student = result.rows[0];
 
-    const lastYear = await pool.query(
-      `
-      SELECT MAX(year_number) AS max
-      FROM academic_years
-      WHERE student_id = $1
-      `,
-      [studentId]
-    );
+    let year = Number(student.year || 1);
+    let semester = Number(student.semester || 1);
 
-    const nextYear = (lastYear.rows[0].max || 0) + 1;
-
-    const result = await pool.query(
-      `
-      INSERT INTO academic_years (student_id, year_number)
-      VALUES ($1,$2)
-      RETURNING *
-      `,
-      [studentId, nextYear]
-    );
-
-    res.json({
-      success: true,
-      message: "Year Added Successfully",
-      data: result.rows[0]
-    });
-
-  } catch (err) {
-    console.error("addYear error:", err);
-    res.status(500).json({ error: err.message });
-  }
-};
-
-// ================= ADD SEMESTER =================
-exports.addSemester = async (req, res) => {
-  const { yearId } = req.body;
-
-  try {
-    const yearCheck = await pool.query(
-      `
-      SELECT *
-      FROM academic_years
-      WHERE id = $1
-      `,
-      [yearId]
-    );
-
-    if (yearCheck.rows.length === 0) {
-      return res.status(403).json({
-        error: "Invalid year"
-      });
+    if (semester === 1) {
+      semester = 2;
+    } else {
+      semester = 1;
+      year += 1;
     }
-
-    const lastSem = await pool.query(
-      `
-      SELECT MAX(semester_number) AS max
-      FROM semesters
-      WHERE year_id = $1
-      `,
-      [yearId]
-    );
-
-    const nextSem = (lastSem.rows[0].max || 0) + 1;
-
-    const result = await pool.query(
-      `
-      INSERT INTO semesters (year_id, semester_number)
-      VALUES ($1,$2)
-      RETURNING *
-      `,
-      [yearId, nextSem]
-    );
-
-    res.json({
-      success: true,
-      message: "Semester Added Successfully",
-      data: result.rows[0]
-    });
-
-  } catch (err) {
-    console.error("addSemester error:", err);
-    res.status(500).json({ error: err.message });
-  }
-};
-
-// ================= ADD SUBJECT =================
-exports.addSubject = async (req, res) => {
-  const { yearId, semesterId, name, grade } = req.body;
-
-  try {
-    const check = await pool.query(
-      `
-      SELECT *
-      FROM semesters
-      WHERE id = $1
-      AND year_id = $2
-      `,
-      [semesterId, yearId]
-    );
-
-    if (check.rows.length === 0) {
-      return res.status(403).json({
-        error: "Invalid semester"
-      });
-    }
-
-    const result = await pool.query(
-      `
-      INSERT INTO subjects (semester_id, name, grade)
-      VALUES ($1,$2,$3)
-      RETURNING *
-      `,
-      [semesterId, name, grade]
-    );
-
-    const subject = result.rows[0];
-
-    const dataToHash = {
-      id: subject.id,
-      semester_id: subject.semester_id,
-      name: subject.name,
-      grade: subject.grade
-    };
-
-    const hash = ethers.utils.keccak256(
-      ethers.utils.toUtf8Bytes(JSON.stringify(dataToHash))
-    );
 
     await pool.query(
       `
-      UPDATE subjects
-      SET hash = $1
-      WHERE id = $2
+      UPDATE students
+      SET
+        year=$1,
+        semester=$2,
+        assigned_year=$1,
+        assigned_semester=$2
+      WHERE user_id=$3
       `,
-      [hash, subject.id]
+      [year, semester, id]
     );
-
-    await contract.storeSubjectHash(subject.id, hash);
 
     res.json({
       success: true,
-      message: "Subject Added Successfully + Blockchain Stored",
-      data: subject
+      message: "Student promoted successfully"
     });
 
   } catch (err) {
-    console.error("addSubject error:", err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
+/* ==================================================
+   ADD YEAR
+================================================== */
+exports.addYear = async (req, res) => {
+  res.json({
+    success: true
+  });
+};
 
-// ================= GET STUDENT DATA =================
+/* ==================================================
+   ADD SEMESTER
+================================================== */
+exports.addSemester = async (req, res) => {
+  res.json({
+    success: true
+  });
+};
+
+/* ==================================================
+   ADD SUBJECT
+================================================== */
+exports.addSubject = async (req, res) => {
+  res.json({
+    success: true
+  });
+};
+
+/* ==================================================
+   GET STUDENT DATA
+================================================== */
 exports.getStudentData = async (req, res) => {
   const { address } = req.params;
 
   try {
     const result = await pool.query(
       `
-      SELECT u.id, u.wallet_address, u.role, s.name
+      SELECT u.*, s.*
       FROM users u
-      LEFT JOIN students s ON u.id = s.user_id
-      WHERE LOWER(u.wallet_address) = LOWER($1)
+      LEFT JOIN students s
+      ON u.id=s.user_id
+      WHERE LOWER(u.wallet_address)=LOWER($1)
       `,
       [address]
     );
 
     if (result.rows.length === 0) {
-      return res.json({ exists: false });
+      return res.json({
+        exists: false
+      });
     }
 
     res.json({
@@ -257,12 +348,15 @@ exports.getStudentData = async (req, res) => {
     });
 
   } catch (err) {
-    console.error("getStudentData error:", err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
 
-// ================= GET FULL RECORD =================
+/* ==================================================
+   GET FULL RECORD
+================================================== */
 exports.getFullRecord = async (req, res) => {
   const { wallet } = req.params;
 
@@ -278,12 +372,12 @@ exports.getFullRecord = async (req, res) => {
         sub.grade,
         sub.hash
       FROM users u
-      JOIN students s ON u.id = s.user_id
-      JOIN academic_years ay ON s.id = ay.student_id
-      JOIN semesters sem ON ay.id = sem.year_id
-      JOIN subjects sub ON sem.id = sub.semester_id
-      WHERE LOWER(u.wallet_address) = LOWER($1)
-      ORDER BY ay.year_number, sem.semester_number
+      JOIN students s ON u.id=s.user_id
+      JOIN academic_years ay ON s.id=ay.student_id
+      JOIN semesters sem ON ay.id=sem.year_id
+      JOIN subjects sub ON sem.id=sub.semester_id
+      WHERE LOWER(u.wallet_address)=LOWER($1)
+      ORDER BY sub.id
       `,
       [wallet]
     );
@@ -291,156 +385,146 @@ exports.getFullRecord = async (req, res) => {
     res.json(result.rows);
 
   } catch (err) {
-    console.error("getFullRecord error:", err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
 
-// ================= VERIFY SUBJECT =================
+/* ==================================================
+   VERIFY SUBJECT
+================================================== */
 exports.verifySubject = async (req, res) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(`
+    const result = await pool.query(
+      `
       SELECT *
       FROM subjects
-      WHERE id = $1
-    `, [id]);
+      WHERE id=$1
+      `,
+      [id]
+    );
 
     if (result.rows.length === 0) {
       return res.json({
-        success: false,
-        message: "Record not found"
+        verified: false
       });
     }
 
     const row = result.rows[0];
 
-    const dataToVerify = {
-      id: row.id,
-      semester_id: row.semester_id,
-      name: row.name,
-      grade: row.grade
-    };
-
-    const recalculatedHash =
-      ethers.utils.keccak256(
-        ethers.utils.toUtf8Bytes(
-          JSON.stringify(dataToVerify)
-        )
-      ).toLowerCase();
+    const newHash =
+      hashSubject(row);
 
     const dbHash =
-      (row.hash || "").toLowerCase();
+      row.hash || "";
 
-    const blockchainHash =
-      (
-        await contract.getSubjectHash(row.id)
-      ).toLowerCase();
+    const adminContract =
+      getContract(adminPrivateKey);
+
+    let chainHash = "";
+
+    try {
+      chainHash =
+        await adminContract.getSubjectHash(
+          row.id
+        );
+    } catch {
+      chainHash = "";
+    }
 
     const verified =
-      recalculatedHash === dbHash &&
-      dbHash === blockchainHash;
+      newHash.toLowerCase() ===
+        dbHash.toLowerCase() &&
+      dbHash.toLowerCase() ===
+        chainHash.toLowerCase();
 
     res.json({
-      success: true,
-      verified,
-      recalculatedHash,
-      dbHash,
-      blockchainHash
+      verified
     });
 
   } catch (err) {
-    console.error(err);
-
     res.status(500).json({
       error: err.message
     });
   }
 };
 
-// ================= ADMIN : GET ALL USERS =================
+/* ==================================================
+   GET ALL USERS
+================================================== */
 exports.getAllUsers = async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT
         u.id,
-        u.wallet_address,
+        u.full_name,
+        u.email,
         u.role,
-        f.full_name,
+        u.wallet_address,
+
         f.department,
         f.assigned_year,
         f.assigned_semester,
-        sm.subject_name
+
+        s.name,
+        s.year,
+        s.semester
+
       FROM users u
       LEFT JOIN faculties f
-      ON u.id = f.user_id
-      LEFT JOIN subjects_master sm
-      ON f.id = sm.faculty_id
-      ORDER BY u.id
+        ON u.id = f.user_id
+      LEFT JOIN students s
+        ON u.id = s.user_id
+      ORDER BY u.id DESC
     `);
 
     res.json(result.rows);
 
   } catch (err) {
-    console.error("getAllUsers error:", err);
-
     res.status(500).json({
       error: err.message
     });
   }
 };
 
-// ================= ADMIN : MAKE FACULTY =================
+/* ==================================================
+   MAKE FACULTY (OLD)
+================================================== */
 exports.makeFaculty = async (req, res) => {
   const { wallet } = req.body;
 
   try {
-    const check = await pool.query(
+    await pool.query(
       `
-      SELECT *
-      FROM users
+      UPDATE users
+      SET role='faculty'
       WHERE LOWER(wallet_address)=LOWER($1)
       `,
       [wallet]
     );
 
-    if (check.rows.length === 0) {
-      await pool.query(
-        `
-        INSERT INTO users(wallet_address, role)
-        VALUES($1,'faculty')
-        `,
-        [wallet.toLowerCase()]
-      );
-    } else {
-      await pool.query(
-        `
-        UPDATE users
-        SET role='faculty'
-        WHERE LOWER(wallet_address)=LOWER($1)
-        `,
-        [wallet]
-      );
-    }
-
     res.json({
-      success: true,
-      message: "Faculty Added Successfully"
+      success: true
     });
 
   } catch (err) {
-    console.error("makeFaculty error:", err);
     res.status(500).json({
       error: err.message
     });
   }
 };
 
-// ================= ADMIN : REGISTER FACULTY FULL =================
+/* ==================================================
+   REGISTER FACULTY
+================================================== */
 exports.registerFaculty = async (req, res) => {
   const {
     wallet,
+    email,
+    password,
     full_name,
     department,
     assigned_year,
@@ -458,60 +542,56 @@ exports.registerFaculty = async (req, res) => {
       [wallet]
     );
 
-    // Create user if not exists
     if (user.rows.length === 0) {
       user = await pool.query(
         `
-        INSERT INTO users(wallet_address, role)
-        VALUES($1,'faculty')
+        INSERT INTO users(
+          wallet_address,
+          email,
+          password,
+          role,
+          full_name
+        )
+        VALUES($1,$2,$3,'faculty',$4)
         RETURNING *
         `,
-        [wallet.toLowerCase()]
-      );
-    } else {
-      user = await pool.query(
-        `
-        UPDATE users
-        SET role='faculty'
-        WHERE LOWER(wallet_address)=LOWER($1)
-        RETURNING *
-        `,
-        [wallet]
+        [
+          wallet.toLowerCase(),
+          email,
+          password,
+          full_name
+        ]
       );
     }
 
-    const userId = user.rows[0].id;
+    const userId =
+      user.rows[0].id;
 
-    // Insert faculty profile
-    const faculty = await pool.query(
-      `
-      INSERT INTO faculties
-      (
-        user_id,
-        full_name,
-        department,
-        assigned_year,
-        assigned_semester
-      )
-      VALUES($1,$2,$3,$4,$5)
-      RETURNING *
-      `,
-      [
-        userId,
-        full_name,
-        department,
-        assigned_year,
-        assigned_semester
-      ]
-    );
+    const faculty =
+      await pool.query(
+        `
+        INSERT INTO faculties(
+          user_id,
+          full_name,
+          department,
+          assigned_year,
+          assigned_semester
+        )
+        VALUES($1,$2,$3,$4,$5)
+        RETURNING *
+        `,
+        [
+          userId,
+          full_name,
+          department,
+          assigned_year,
+          assigned_semester
+        ]
+      );
 
-    const facultyId = faculty.rows[0].id;
-
-    // Insert subject assignment
     await pool.query(
       `
-      INSERT INTO subjects_master
-      (
+      INSERT INTO subjects_master(
         subject_name,
         department,
         year,
@@ -525,218 +605,124 @@ exports.registerFaculty = async (req, res) => {
         department,
         assigned_year,
         assigned_semester,
-        facultyId
+        faculty.rows[0].id
       ]
     );
 
-    // ✅ Give faculty permission on blockchain
-    await contract.addFaculty(wallet.toLowerCase());
+    const adminContract =
+      getContract(adminPrivateKey);
+
+    await adminContract.addFaculty(
+      wallet.toLowerCase()
+    );
 
     res.json({
       success: true,
-      message:
-        "Faculty Registered Successfully + Blockchain Access Granted",
-      faculty: faculty.rows[0]
+      message: "Faculty registered"
     });
 
   } catch (err) {
-    console.error("registerFaculty error:", err);
-
     res.status(500).json({
       error: err.message
     });
   }
 };
 
-// ================= FACULTY : GET OWN STUDENTS =================
-exports.getFacultyStudents = async (req, res) => {
-  const { wallet } = req.params;
+/* ==================================================
+   UPDATE FACULTY
+================================================== */
+exports.updateFaculty = async (req, res) => {
+  const { id } = req.params;
+
+  const {
+    full_name,
+    department,
+    assigned_year,
+    assigned_semester
+  } = req.body;
 
   try {
-    const facultyRes = await pool.query(`
-      SELECT
-        f.department,
-        f.assigned_year,
-        f.assigned_semester
-      FROM users u
-      JOIN faculties f
-      ON u.id = f.user_id
-      WHERE LOWER(u.wallet_address)=LOWER($1)
-    `, [wallet]);
-
-    if (facultyRes.rows.length === 0) {
-      return res.status(400).json({
-        error: "Faculty not found"
-      });
-    }
-
-    const faculty = facultyRes.rows[0];
-
-    const studentsRes = await pool.query(`
-      SELECT
-        s.id,
-        s.name,
-        u.wallet_address
-      FROM students s
-      JOIN users u
-      ON s.user_id = u.id
-      WHERE s.department = $1
-      AND s.year = $2
-      AND s.semester = $3
-      ORDER BY s.id
-    `, [
-      faculty.department,
-      faculty.assigned_year,
-      faculty.assigned_semester
-    ]);
+    await pool.query(
+      `
+      UPDATE faculties
+      SET
+        full_name=$1,
+        department=$2,
+        assigned_year=$3,
+        assigned_semester=$4
+      WHERE user_id=$5
+      `,
+      [
+        full_name,
+        department,
+        assigned_year,
+        assigned_semester,
+        id
+      ]
+    );
 
     res.json({
       success: true,
-      students: studentsRes.rows
+      message: "Faculty updated"
     });
 
   } catch (err) {
-    console.error(err);
-
     res.status(500).json({
       error: err.message
     });
   }
 };
-
-exports.assignGrade = async (req, res) => {
-  const { facultyWallet, studentWallet, grade } = req.body;
+/* ==================================================
+   ADD EXTRA SUBJECT TO FACULTY
+================================================== */
+exports.addFacultySubject =
+async (req, res) => {
+  const {
+    faculty_id,
+    subject_name,
+    department,
+    year,
+    semester
+  } = req.body;
 
   try {
-    const facultyRes = await pool.query(`
-      SELECT
-        f.*,
-        sm.subject_name
-      FROM users u
-      JOIN faculties f ON u.id = f.user_id
-      JOIN subjects_master sm ON f.id = sm.faculty_id
-      WHERE LOWER(u.wallet_address)=LOWER($1)
-    `, [facultyWallet]);
-
-    if (facultyRes.rows.length === 0) {
-      return res.status(400).json({
-        error: "Faculty not found"
-      });
-    }
-
-    const faculty = facultyRes.rows[0];
-
-    const studentRes = await pool.query(`
-      SELECT s.id
-      FROM users u
-      JOIN students s ON u.id = s.user_id
-      WHERE LOWER(u.wallet_address)=LOWER($1)
-    `, [studentWallet]);
-
-    if (studentRes.rows.length === 0) {
-      return res.status(400).json({
-        error: "Student not found"
-      });
-    }
-
-    const studentId = studentRes.rows[0].id;
-
-    let yearRes = await pool.query(`
-      SELECT *
-      FROM academic_years
-      WHERE student_id=$1
-      AND year_number=$2
-    `, [studentId, faculty.assigned_year]);
-
-    let yearId;
-
-    if (yearRes.rows.length === 0) {
-      const newYear = await pool.query(`
-        INSERT INTO academic_years(student_id, year_number)
-        VALUES($1,$2)
-        RETURNING *
-      `, [studentId, faculty.assigned_year]);
-
-      yearId = newYear.rows[0].id;
-    } else {
-      yearId = yearRes.rows[0].id;
-    }
-
-    let semRes = await pool.query(`
-      SELECT *
-      FROM semesters
-      WHERE year_id=$1
-      AND semester_number=$2
-    `, [yearId, faculty.assigned_semester]);
-
-    let semId;
-
-    if (semRes.rows.length === 0) {
-      const newSem = await pool.query(`
-        INSERT INTO semesters(year_id, semester_number)
-        VALUES($1,$2)
-        RETURNING *
-      `, [yearId, faculty.assigned_semester]);
-
-      semId = newSem.rows[0].id;
-    } else {
-      semId = semRes.rows[0].id;
-    }
-
-    const insertRes = await pool.query(`
-      INSERT INTO subjects
-      (semester_id, name, grade)
-      VALUES($1,$2,$3)
-      RETURNING *
-    `, [
-      semId,
-      faculty.subject_name,
-      grade
-    ]);
-
-    const subject = insertRes.rows[0];
-
-    const dataToHash = {
-      id: subject.id,
-      semester_id: subject.semester_id,
-      name: subject.name,
-      grade: subject.grade
-    };
-
-    const hash = ethers.utils.keccak256(
-      ethers.utils.toUtf8Bytes(
-        JSON.stringify(dataToHash)
+    await pool.query(
+      `
+      INSERT INTO subjects_master(
+        subject_name,
+        department,
+        year,
+        semester,
+        faculty_id
       )
-    );
-
-    await pool.query(`
-      UPDATE subjects
-      SET hash=$1
-      WHERE id=$2
-    `, [hash, subject.id]);
-
-    await contract.storeSubjectHash(
-      subject.id,
-      hash
+      VALUES($1,$2,$3,$4,$5)
+      `,
+      [
+        subject_name,
+        department,
+        year,
+        semester,
+        faculty_id
+      ]
     );
 
     res.json({
       success: true,
-      message: "Grade Assigned + Blockchain Stored"
+      message: "Subject added"
     });
 
   } catch (err) {
-    console.error(err);
-
     res.status(500).json({
       error: err.message
     });
   }
 };
 
-
-// ================= FACULTY PROFILE =================
-exports.getFacultyProfile = async (req, res) => {
+/* ==================================================
+   FACULTY PROFILE
+================================================== */
+exports.getFacultyProfile =
+async (req, res) => {
   const { wallet } = req.params;
 
   try {
@@ -744,33 +730,316 @@ exports.getFacultyProfile = async (req, res) => {
       `
       SELECT
         u.wallet_address,
-        u.role,
-        f.full_name,
-        f.department,
-        f.assigned_year,
-        f.assigned_semester,
+        f.*,
         sm.subject_name
       FROM users u
       JOIN faculties f
-      ON u.id = f.user_id
+      ON u.id=f.user_id
       LEFT JOIN subjects_master sm
-      ON f.id = sm.faculty_id
+      ON f.id=sm.faculty_id
       WHERE LOWER(u.wallet_address)=LOWER($1)
       `,
       [wallet]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
+    res.json(
+      result.rows[0] || {}
+    );
+
+  } catch (err) {
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+
+/* ==================================================
+   FACULTY STUDENTS
+================================================== */
+exports.getFacultyStudents = async (req, res) => {
+  const { wallet } = req.params;
+
+  try {
+    const facultyRes =
+      await pool.query(
+        `
+        SELECT f.*
+        FROM users u
+        JOIN faculties f
+        ON u.id=f.user_id
+        WHERE LOWER(u.wallet_address)=LOWER($1)
+        `,
+        [wallet]
+      );
+
+    if (
+      facultyRes.rows.length === 0
+    ) {
+      return res.status(400).json({
         error: "Faculty not found"
       });
     }
 
-    res.json(result.rows[0]);
+    const f =
+      facultyRes.rows[0];
+
+    const students =
+      await pool.query(
+        `
+        SELECT s.*,u.wallet_address
+        FROM students s
+        JOIN users u
+        ON s.user_id=u.id
+        WHERE s.department=$1
+        AND s.year=$2
+        AND s.semester=$3
+        `,
+        [
+          f.department,
+          f.assigned_year,
+          f.assigned_semester
+        ]
+      );
+
+    res.json({
+      success: true,
+      students:
+        students.rows
+    });
 
   } catch (err) {
-    console.error(err);
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
 
+/* ==================================================
+   ASSIGN GRADE
+================================================== */
+exports.assignGrade = async (req, res) => {
+  const {
+    facultyWallet,
+    studentWallet,
+    grade
+  } = req.body;
+
+  try {
+    const facultyRes =
+      await pool.query(
+        `
+        SELECT f.*, sm.subject_name
+        FROM users u
+        JOIN faculties f
+        ON u.id=f.user_id
+        JOIN subjects_master sm
+        ON f.id=sm.faculty_id
+        WHERE LOWER(u.wallet_address)=LOWER($1)
+        LIMIT 1
+        `,
+        [facultyWallet]
+      );
+
+    if (
+      facultyRes.rows.length === 0
+    ) {
+      return res.status(400).json({
+        error: "Faculty not found"
+      });
+    }
+
+    const faculty =
+      facultyRes.rows[0];
+
+    const studentRes =
+      await pool.query(
+        `
+        SELECT s.id
+        FROM users u
+        JOIN students s
+        ON u.id=s.user_id
+        WHERE LOWER(u.wallet_address)=LOWER($1)
+        `,
+        [studentWallet]
+      );
+
+    if (
+      studentRes.rows.length === 0
+    ) {
+      return res.status(400).json({
+        error: "Student not found"
+      });
+    }
+
+    const studentId =
+      studentRes.rows[0].id;
+
+    let year =
+      await pool.query(
+        `
+        SELECT *
+        FROM academic_years
+        WHERE student_id=$1
+        AND year_number=$2
+        `,
+        [
+          studentId,
+          faculty.assigned_year
+        ]
+      );
+
+    let yearId;
+
+    if (
+      year.rows.length === 0
+    ) {
+      const y =
+        await pool.query(
+          `
+          INSERT INTO academic_years(
+            student_id,
+            year_number
+          )
+          VALUES($1,$2)
+          RETURNING *
+          `,
+          [
+            studentId,
+            faculty.assigned_year
+          ]
+        );
+
+      yearId =
+        y.rows[0].id;
+    } else {
+      yearId =
+        year.rows[0].id;
+    }
+
+    let sem =
+      await pool.query(
+        `
+        SELECT *
+        FROM semesters
+        WHERE year_id=$1
+        AND semester_number=$2
+        `,
+        [
+          yearId,
+          faculty.assigned_semester
+        ]
+      );
+
+    let semId;
+
+    if (
+      sem.rows.length === 0
+    ) {
+      const s =
+        await pool.query(
+          `
+          INSERT INTO semesters(
+            year_id,
+            semester_number
+          )
+          VALUES($1,$2)
+          RETURNING *
+          `,
+          [
+            yearId,
+            faculty.assigned_semester
+          ]
+        );
+
+      semId =
+        s.rows[0].id;
+    } else {
+      semId =
+        sem.rows[0].id;
+    }
+
+    const dup =
+      await pool.query(
+        `
+        SELECT *
+        FROM subjects
+        WHERE semester_id=$1
+        AND LOWER(name)=LOWER($2)
+        `,
+        [
+          semId,
+          faculty.subject_name
+        ]
+      );
+
+    if (
+      dup.rows.length > 0
+    ) {
+      return res.status(400).json({
+        message:
+          "Already assigned"
+      });
+    }
+
+    const insert =
+      await pool.query(
+        `
+        INSERT INTO subjects(
+          semester_id,
+          name,
+          grade
+        )
+        VALUES($1,$2,$3)
+        RETURNING *
+        `,
+        [
+          semId,
+          faculty.subject_name,
+          grade
+        ]
+      );
+
+    const row =
+      insert.rows[0];
+
+    const hash =
+      hashSubject(row);
+
+    await pool.query(
+      `
+      UPDATE subjects
+      SET hash=$1
+      WHERE id=$2
+      `,
+      [hash, row.id]
+    );
+
+    const pk =
+      walletMap[
+        facultyWallet.toLowerCase()
+      ];
+
+    if (!pk) {
+      return res.status(400).json({
+        error:
+          "Faculty wallet not mapped"
+      });
+    }
+
+    const contract =
+      getContract(pk);
+
+    await contract.storeSubjectHash(
+      row.id,
+      hash
+    );
+
+    res.json({
+      success: true,
+      message: "Grade assigned"
+    });
+
+  } catch (err) {
     res.status(500).json({
       error: err.message
     });

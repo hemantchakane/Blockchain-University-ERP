@@ -6,10 +6,27 @@ const controller = require("../controllers/studentController");
 const auth = require("../middleware/auth");
 const role = require("../middleware/role");
 
-// ================= PUBLIC =================
-router.post("/create", controller.createStudent);
+/* ==================================================
+   PUBLIC ROUTES
+================================================== */
 
-// ================= FACULTY ONLY =================
+// Old create student route (kept)
+router.post(
+  "/create",
+  controller.createStudent
+);
+
+// Public QR verify record
+router.get(
+  "/public-records/:wallet",
+  controller.getFullRecord
+);
+
+/* ==================================================
+   FACULTY ROUTES
+================================================== */
+
+// Old academic routes (kept)
 router.post(
   "/year",
   auth,
@@ -31,6 +48,7 @@ router.post(
   controller.addSubject
 );
 
+// Assign grade
 router.post(
   "/assign-grade",
   auth,
@@ -38,6 +56,7 @@ router.post(
   controller.assignGrade
 );
 
+// Faculty students
 router.get(
   "/faculty/students/:wallet",
   auth,
@@ -45,7 +64,7 @@ router.get(
   controller.getFacultyStudents
 );
 
-// ✅ NEW ROUTE
+// Faculty profile
 router.get(
   "/faculty/profile/:wallet",
   auth,
@@ -53,7 +72,11 @@ router.get(
   controller.getFacultyProfile
 );
 
-// ================= ADMIN ONLY =================
+/* ==================================================
+   ADMIN ROUTES
+================================================== */
+
+// Get all users
 router.get(
   "/admin/users",
   auth,
@@ -61,6 +84,7 @@ router.get(
   controller.getAllUsers
 );
 
+// Old route kept
 router.post(
   "/admin/make-faculty",
   auth,
@@ -68,6 +92,7 @@ router.post(
   controller.makeFaculty
 );
 
+// Register faculty directly
 router.post(
   "/admin/register-faculty",
   auth,
@@ -75,25 +100,83 @@ router.post(
   controller.registerFaculty
 );
 
-// ================= AUTHENTICATED USERS =================
+// NEW: Register student directly
+router.post(
+  "/admin/register-student",
+  auth,
+  role("admin"),
+  controller.registerStudent
+);
+
+// NEW: Update faculty details
+router.put(
+  "/admin/update-faculty/:id",
+  auth,
+  role("admin"),
+  controller.updateFaculty
+);
+
+// NEW: Update student details
+router.put(
+  "/admin/update-student/:id",
+  auth,
+  role("admin"),
+  controller.updateStudent
+);
+
+// NEW: Promote student semester/year
+router.put(
+  "/admin/promote-student/:id",
+  auth,
+  role("admin"),
+  controller.promoteStudent
+);
+
+// NEW: Add extra subject to faculty
+router.post(
+  "/admin/add-faculty-subject",
+  auth,
+  role("admin"),
+  controller.addFacultySubject
+);
+
+/* ==================================================
+   AUTH USERS
+================================================== */
+
+// Full records
 router.get(
   "/records/:wallet",
   auth,
-  role("admin", "faculty", "student"),
+  role(
+    "admin",
+    "faculty",
+    "student"
+  ),
   controller.getFullRecord
 );
 
+// Verify subject
 router.get(
   "/verify/:id",
   auth,
-  role("admin", "faculty", "student"),
+  role(
+    "admin",
+    "faculty",
+    "student"
+  ),
   controller.verifySubject
 );
 
+// Wallet profile
 router.get(
   "/:address",
   auth,
-  role("admin", "faculty", "student"),
+  role(
+    "admin",
+    "faculty",
+    "student"
+  ),
   controller.getStudentData
 );
 

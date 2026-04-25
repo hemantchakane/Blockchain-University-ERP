@@ -32,17 +32,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-// start server
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, async () => {
+// IMPORTANT: expose backend to LAN/mobile
+app.listen(PORT, "0.0.0.0", async () => {
   console.log(`Server running on port ${PORT}`);
 
   try {
     await pool.query("SELECT NOW()");
-    console.log("✅ Connected to PostgreSQL");
+    console.log("Connected to PostgreSQL");
   } catch (err) {
-    console.log("❌ Database connection failed");
+    console.log("Database connection failed");
     console.log(err.message);
   }
 });

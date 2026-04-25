@@ -1,52 +1,82 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
 
 export default function AdminPanel() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] =
+    useState("faculty");
 
-  const [form, setForm] = useState({
-    wallet: "",
-    full_name: "",
-    department: "",
-    assigned_year: "",
-    assigned_semester: "",
-    subject_name: ""
-  });
+  const [users, setUsers] =
+    useState([]);
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem("token");
+  const [loading, setLoading] =
+    useState(false);
 
-    return {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    };
+  const [editingUser, setEditingUser] =
+    useState(null);
+
+  const [editForm, setEditForm] =
+    useState({});
+
+  /* =====================================
+     FORMS
+  ===================================== */
+  const [facultyForm, setFacultyForm] =
+    useState({
+      wallet: "",
+      email: "",
+      password: "",
+      full_name: "",
+      department: "",
+      assigned_year: "",
+      assigned_semester: "",
+      subject_name: ""
+    });
+
+  const [studentForm, setStudentForm] =
+    useState({
+      wallet: "",
+      email: "",
+      password: "",
+      name: "",
+      department: "",
+      year: "",
+      semester: ""
+    });
+
+  const token =
+    localStorage.getItem("token");
+
+  const headers = {
+    "Content-Type":
+      "application/json",
+    Authorization:
+      `Bearer ${token}`
   };
 
+  /* =====================================
+     LOAD USERS
+  ===================================== */
   const loadUsers = async () => {
     try {
       setLoading(true);
 
       const res = await fetch(
         "http://localhost:5000/student/admin/users",
-        {
-          headers: getAuthHeaders()
-        }
+        { headers }
       );
 
-      const data = await res.json();
+      const data =
+        await res.json();
 
-      if (!res.ok) {
-        alert(data.error || "Failed to load users");
-        setUsers([]);
-        return;
-      }
+      setUsers(
+        Array.isArray(data)
+          ? data
+          : []
+      );
 
-      setUsers(Array.isArray(data) ? data : []);
-
-    } catch (err) {
-      alert("Failed to load users");
-      setUsers([]);
+    } catch {
+      alert(
+        "Failed to load users"
+      );
     } finally {
       setLoading(false);
     }
@@ -56,212 +86,513 @@ export default function AdminPanel() {
     loadUsers();
   }, []);
 
-  const registerFaculty = async () => {
-    try {
-      const cleanForm = {
-        ...form,
-        wallet: form.wallet.trim().toLowerCase()
-      };
+  /* =====================================
+     REGISTER FACULTY
+  ===================================== */
+  const registerFaculty =
+    async () => {
+      try {
+        const res = await fetch(
+          "http://localhost:5000/student/admin/register-faculty",
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify(
+              facultyForm
+            )
+          }
+        );
 
-      const res = await fetch(
-        "http://localhost:5000/student/admin/register-faculty",
-        {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(cleanForm)
+        const data =
+          await res.json();
+
+        alert(
+          data.message ||
+            data.error
+        );
+
+        if (res.ok) {
+          setFacultyForm({
+            wallet: "",
+            email: "",
+            password: "",
+            full_name: "",
+            department: "",
+            assigned_year: "",
+            assigned_semester: "",
+            subject_name: ""
+          });
+
+          loadUsers();
         }
-      );
 
-      const data = await res.json();
+      } catch {
+        alert(
+          "Faculty register failed"
+        );
+      }
+    };
 
-      alert(data.message || data.error);
+  /* =====================================
+     REGISTER STUDENT
+  ===================================== */
+  const registerStudent =
+    async () => {
+      try {
+        const res = await fetch(
+          "http://localhost:5000/student/admin/register-student",
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify(
+              studentForm
+            )
+          }
+        );
 
-      if (res.ok) {
-        setForm({
-          wallet: "",
-          full_name: "",
-          department: "",
-          assigned_year: "",
-          assigned_semester: "",
-          subject_name: ""
-        });
+        const data =
+          await res.json();
+
+        alert(
+          data.message ||
+            data.error
+        );
+
+        if (res.ok) {
+          setStudentForm({
+            wallet: "",
+            email: "",
+            password: "",
+            name: "",
+            department: "",
+            year: "",
+            semester: ""
+          });
+
+          loadUsers();
+        }
+
+      } catch {
+        alert(
+          "Student register failed"
+        );
+      }
+    };
+
+  /* =====================================
+     PROMOTE STUDENT
+  ===================================== */
+  const promoteStudent =
+    async (id) => {
+      try {
+        const res = await fetch(
+          `http://localhost:5000/student/admin/promote-student/${id}`,
+          {
+            method: "PUT",
+            headers
+          }
+        );
+
+        const data =
+          await res.json();
+
+        alert(
+          data.message ||
+            data.error
+        );
 
         loadUsers();
-      }
 
-    } catch (err) {
-      alert("Failed to register faculty");
+      } catch {
+        alert(
+          "Promotion failed"
+        );
+      }
+    };
+
+  /* =====================================
+     OPEN EDIT
+  ===================================== */
+  const openEdit = (u) => {
+    setEditingUser(u);
+
+    if (
+      u.role === "faculty"
+    ) {
+      setEditForm({
+        full_name:
+          u.full_name || "",
+        department:
+          u.department || "",
+        assigned_year:
+          u.assigned_year || "",
+        assigned_semester:
+          u.assigned_semester ||
+          ""
+      });
+    } else {
+      setEditForm({
+        name:
+          u.full_name || "",
+        department:
+          u.department || "",
+        year:
+          u.year || "",
+        semester:
+          u.semester || ""
+      });
     }
   };
 
-  const makeStudent = async (wallet) => {
-    const token = localStorage.getItem("token");
+  /* =====================================
+     SAVE EDIT
+  ===================================== */
+  const saveEdit =
+    async () => {
+      try {
+        let url = "";
 
-    const res = await api.makeStudent(wallet, token);
+        if (
+          editingUser.role ===
+          "faculty"
+        ) {
+          url =
+            `http://localhost:5000/student/admin/update-faculty/${editingUser.id}`;
+        } else {
+          url =
+            `http://localhost:5000/student/admin/update-student/${editingUser.id}`;
+        }
 
-    alert(res.message || res.error);
+        const res = await fetch(
+          url,
+          {
+            method: "PUT",
+            headers,
+            body: JSON.stringify(
+              editForm
+            )
+          }
+        );
 
-    loadUsers();
-  };
+        const data =
+          await res.json();
 
+        alert(
+          data.message ||
+            data.error
+        );
+
+        if (res.ok) {
+          setEditingUser(
+            null
+          );
+          loadUsers();
+        }
+
+      } catch {
+        alert(
+          "Update failed"
+        );
+      }
+    };
+
+  /* =====================================
+     UI
+  ===================================== */
   return (
     <div className="p-6">
 
-      <h2 className="text-2xl font-bold mb-4">
-        Admin Panel
+      <h2 className="text-3xl font-bold mb-6">
+        Admin Master Panel
       </h2>
 
-      <h3 className="text-lg mb-3">
-        Register New Faculty
-      </h3>
+      {/* TABS */}
+      <div className="flex gap-3 mb-6">
 
-      <div className="grid grid-cols-2 gap-3">
-
-        <input
-          className="border p-2"
-          placeholder="Wallet Address"
-          value={form.wallet}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              wallet: e.target.value
-            })
+        <button
+          onClick={() =>
+            setTab("faculty")
           }
-        />
+          className={`px-4 py-2 rounded-xl ${
+            tab === "faculty"
+              ? "bg-blue-600 text-white"
+              : "bg-gray-200"
+          }`}
+        >
+          Register Faculty
+        </button>
 
-        <input
-          className="border p-2"
-          placeholder="Faculty Name"
-          value={form.full_name}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              full_name: e.target.value
-            })
+        <button
+          onClick={() =>
+            setTab("student")
           }
-        />
+          className={`px-4 py-2 rounded-xl ${
+            tab === "student"
+              ? "bg-blue-600 text-white"
+              : "bg-gray-200"
+          }`}
+        >
+          Register Student
+        </button>
 
-        <input
-          className="border p-2"
-          placeholder="Department"
-          value={form.department}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              department: e.target.value
-            })
+        <button
+          onClick={() =>
+            setTab("users")
           }
-        />
-
-        <input
-          className="border p-2"
-          placeholder="Year"
-          value={form.assigned_year}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              assigned_year: e.target.value
-            })
-          }
-        />
-
-        <input
-          className="border p-2"
-          placeholder="Semester"
-          value={form.assigned_semester}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              assigned_semester: e.target.value
-            })
-          }
-        />
-
-        <input
-          className="border p-2"
-          placeholder="Subject Name"
-          value={form.subject_name}
-          onChange={(e) =>
-            setForm({
-              ...form,
-              subject_name: e.target.value
-            })
-          }
-        />
+          className={`px-4 py-2 rounded-xl ${
+            tab === "users"
+              ? "bg-blue-600 text-white"
+              : "bg-gray-200"
+          }`}
+        >
+          Manage Users
+        </button>
 
       </div>
 
-      <button
-        onClick={registerFaculty}
-        className="bg-blue-600 text-white px-4 py-2 mt-4"
-      >
-        Register Faculty
-      </button>
+      {/* ================= FACULTY ================= */}
+      {tab === "faculty" && (
+        <div className="grid grid-cols-2 gap-3 bg-white p-6 rounded-2xl shadow">
 
-      <h3 className="text-xl mt-8 mb-3">
-        All Users
-      </h3>
-
-      {loading ? (
-        <p>Loading users...</p>
-      ) : (
-        <div>
-          {users.map((u, index) => (
-            <div
-              key={`${u.id}-${u.wallet_address}-${index}`}
-              className="border p-4 mb-3 rounded bg-white"
-            >
-              <p>
-                <strong>Wallet:</strong>{" "}
-                {u.wallet_address}
-              </p>
-
-              <p>
-                <strong>Role:</strong>{" "}
-                {u.role}
-              </p>
-
-              {u.full_name && (
-                <>
-                  <p>
-                    <strong>Name:</strong>{" "}
-                    {u.full_name}
-                  </p>
-
-                  <p>
-                    <strong>Department:</strong>{" "}
-                    {u.department}
-                  </p>
-
-                  <p>
-                    <strong>Year:</strong>{" "}
-                    {u.assigned_year}
-                  </p>
-
-                  <p>
-                    <strong>Semester:</strong>{" "}
-                    {u.assigned_semester}
-                  </p>
-
-                  <p>
-                    <strong>Subject:</strong>{" "}
-                    {u.subject_name}
-                  </p>
-                </>
-              )}
-
-              {u.role === "faculty" && (
-                <button
-                  onClick={() =>
-                    makeStudent(u.wallet_address)
-                  }
-                  className="bg-red-500 text-white px-3 py-1 mt-3"
-                >
-                  Remove Faculty
-                </button>
-              )}
-            </div>
+          {Object.keys(
+            facultyForm
+          ).map((key) => (
+            <input
+              key={key}
+              className="border p-2"
+              placeholder={key}
+              value={
+                facultyForm[
+                  key
+                ]
+              }
+              onChange={(e) =>
+                setFacultyForm({
+                  ...facultyForm,
+                  [key]:
+                    e.target
+                      .value
+                })
+              }
+            />
           ))}
+
+          <button
+            onClick={
+              registerFaculty
+            }
+            className="col-span-2 bg-blue-600 text-white py-2 rounded-xl"
+          >
+            Register Faculty
+          </button>
+
+        </div>
+      )}
+
+      {/* ================= STUDENT ================= */}
+      {tab === "student" && (
+        <div className="grid grid-cols-2 gap-3 bg-white p-6 rounded-2xl shadow">
+
+          {Object.keys(
+            studentForm
+          ).map((key) => (
+            <input
+              key={key}
+              className="border p-2"
+              placeholder={key}
+              value={
+                studentForm[
+                  key
+                ]
+              }
+              onChange={(e) =>
+                setStudentForm({
+                  ...studentForm,
+                  [key]:
+                    e.target
+                      .value
+                })
+              }
+            />
+          ))}
+
+          <button
+            onClick={
+              registerStudent
+            }
+            className="col-span-2 bg-green-600 text-white py-2 rounded-xl"
+          >
+            Register Student
+          </button>
+
+        </div>
+      )}
+
+      {/* ================= USERS ================= */}
+      {tab === "users" && (
+        <div className="bg-white p-6 rounded-2xl shadow">
+
+          {loading ? (
+            <p>
+              Loading...
+            </p>
+          ) : (
+            users.map((u) => (
+              <div
+                key={u.id}
+                className="border p-4 rounded-xl mb-4"
+              >
+                <p>
+                  <b>ID:</b>{" "}
+                  {u.id}
+                </p>
+
+                <p>
+                  <b>Name:</b>{" "}
+                  {u.full_name}
+                </p>
+
+                <p>
+                  <b>Email:</b>{" "}
+                  {u.email}
+                </p>
+
+                <p>
+                  <b>Role:</b>{" "}
+                  {u.role}
+                </p>
+
+                <p>
+                  <b>Wallet:</b>{" "}
+                  {
+                    u.wallet_address
+                  }
+                </p>
+
+                <div className="flex gap-2 mt-3">
+
+                  {u.role ===
+                    "student" && (
+                    <>
+                      <button
+                        onClick={() =>
+                          promoteStudent(
+                            u.id
+                          )
+                        }
+                        className="bg-purple-600 text-white px-4 py-1 rounded-lg"
+                      >
+                        Promote
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          openEdit(
+                            u
+                          )
+                        }
+                        className="bg-green-600 text-white px-4 py-1 rounded-lg"
+                      >
+                        Edit
+                      </button>
+                    </>
+                  )}
+
+                  {u.role ===
+                    "faculty" && (
+                    <button
+                      onClick={() =>
+                        openEdit(
+                          u
+                        )
+                      }
+                      className="bg-blue-600 text-white px-4 py-1 rounded-lg"
+                    >
+                      Edit Faculty
+                    </button>
+                  )}
+
+                </div>
+              </div>
+            ))
+          )}
+
+        </div>
+      )}
+
+      {/* ================= EDIT MODAL ================= */}
+      {editingUser && (
+        <div className="fixed inset-0 bg-black/40 flex justify-center items-center">
+
+          <div className="bg-white p-6 rounded-2xl w-[500px]">
+
+            <h3 className="text-2xl font-bold mb-4">
+              Edit{" "}
+              {
+                editingUser.role
+              }
+            </h3>
+
+            <div className="grid grid-cols-2 gap-3">
+
+              {Object.keys(
+                editForm
+              ).map((key) => (
+                <input
+                  key={key}
+                  className="border p-2"
+                  placeholder={
+                    key
+                  }
+                  value={
+                    editForm[
+                      key
+                    ]
+                  }
+                  onChange={(
+                    e
+                  ) =>
+                    setEditForm(
+                      {
+                        ...editForm,
+                        [key]:
+                          e
+                            .target
+                            .value
+                      }
+                    )
+                  }
+                />
+              ))}
+
+            </div>
+
+            <div className="flex gap-3 mt-5">
+
+              <button
+                onClick={
+                  saveEdit
+                }
+                className="bg-green-600 text-white px-5 py-2 rounded-xl"
+              >
+                Save
+              </button>
+
+              <button
+                onClick={() =>
+                  setEditingUser(
+                    null
+                  )
+                }
+                className="bg-gray-300 px-5 py-2 rounded-xl"
+              >
+                Cancel
+              </button>
+
+            </div>
+
+          </div>
+
         </div>
       )}
 

@@ -10,9 +10,11 @@ exports.login = async (req, res) => {
     password = password.trim();
 
     const result = await pool.query(
-      `SELECT id, email, password, role, wallet_address
-       FROM users
-       WHERE LOWER(email) = $1`,
+      `
+      SELECT id,email,password,role,wallet_address
+      FROM users
+      WHERE LOWER(email)=$1
+      `,
       [email]
     );
 
@@ -25,10 +27,18 @@ exports.login = async (req, res) => {
 
     const user = result.rows[0];
 
-    const valid = await bcrypt.compare(
-      password,
-      user.password
-    );
+    let valid = false;
+
+    // If password is bcrypt hash
+    if (user.password.startsWith("$2")) {
+      valid = await bcrypt.compare(
+        password,
+        user.password
+      );
+    } else {
+      // plain text fallback
+      valid = password === user.password;
+    }
 
     if (!valid) {
       return res.status(401).json({
